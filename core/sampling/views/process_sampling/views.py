@@ -274,7 +274,7 @@ class SamplingProcessDetailView(LoginRequiredMixin, ValidatePermissionRequiredMi
     """Vista para el detalle de un proceso de muestreo."""
     model = SamplingProcess
     template_name = 'process_sampling/detail_process_sampling.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplingprocess'
 
     def get_object(self, queryset=None):
         """Obtiene el proceso con las relaciones críticas precargadas."""
