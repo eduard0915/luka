@@ -6,11 +6,10 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.urls import reverse_lazy, reverse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DetailView, ListView
 from django import forms
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.analytical_method.models import AnalyticalMethod, AnalyticalMethodCalculate, \
     AnalyticalMethodCalculateRelation, SolutionStdBackValuation
 from core.analytical_method.forms import AnalyticalMethodForm
@@ -26,7 +25,6 @@ class AnalyticalMethodListView(LoginRequiredMixin, ValidatePermissionRequiredMix
     template_name = 'method/list_method.html'
     permission_required = 'analytical_method.view_analyticalmethod'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -37,9 +35,9 @@ class AnalyticalMethodListView(LoginRequiredMixin, ValidatePermissionRequiredMix
         try:
             action = request.POST['action']
             if action == 'searchdata':
-                if request.user.laboratory:
+                if request.user.active_laboratory:
                     methods_qs = AnalyticalMethod.objects.select_related('laboratory').filter(
-                        laboratory__site=request.user.laboratory.site
+                        laboratory__site=request.user.active_laboratory.site
                     )
                 else:
                     methods_qs = AnalyticalMethod.objects.none()
@@ -84,7 +82,6 @@ class AnalyticalMethodCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'method/create_method.html'
     permission_required = 'analytical_method.add_analyticalmethod'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         self.object = None
@@ -137,14 +134,13 @@ class AnalyticalMethodCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 # Editar Métodos Analíticos
-class AnalyticalMethodUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class AnalyticalMethodUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """)Vista para la edición de un método analítico existente."""
     model = AnalyticalMethod
     form_class = AnalyticalMethodForm
     template_name = 'method/update_method.html'
     permission_required = 'analytical_method.change_analyticalmethod'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         self.object = self.get_object()
@@ -197,7 +193,7 @@ class AnalyticalMethodUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 # Detalle de Métodos Analíticos
-class AnalyticalMethodDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class AnalyticalMethodDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """)Vista de detalle de un método analítico con toda su configuración."""
     model = AnalyticalMethod
     template_name = 'method/detail_method.html'

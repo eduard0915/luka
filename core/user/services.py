@@ -11,6 +11,7 @@ import re
 from django.contrib.auth.models import Group, Permission
 from django.db import transaction
 from openpyxl import Workbook, load_workbook
+from core.utils import excel_safe
 from openpyxl.styles import Alignment, Font, PatternFill
 
 GROUP_LABEL = 'Grupo de usuario'
@@ -81,7 +82,7 @@ def build_group_permissions_workbook():
         title_cell = sheet.cell(row=1, column=1, value=GROUP_LABEL)
         title_cell.font = group_font
         title_cell.fill = group_fill
-        name_cell = sheet.cell(row=1, column=2, value=group.name)
+        name_cell = sheet.cell(row=1, column=2, value=excel_safe(group.name))
         name_cell.font = group_font
         name_cell.fill = group_fill
 

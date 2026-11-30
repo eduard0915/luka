@@ -11,6 +11,24 @@ from django.http import HttpResponse, HttpResponseRedirect
 
 logger = logging.getLogger(__name__)
 
+ADMIN_GROUP_NAME = 'Administrador'
+
+
+def is_administrator(user):
+    """Retorna True si el usuario es superusuario o pertenece al grupo Administrador."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    return bool(user.is_superuser or user.groups.filter(name=ADMIN_GROUP_NAME).exists())
+
+
+def excel_safe(value):
+    """Evita que valores de usuario se interpreten como fórmulas al abrir Excel."""
+    if isinstance(value, str):
+        stripped = value.lstrip()
+        if stripped.startswith(('=', '+', '-', '@', '\t', '\r')):
+            return "'" + value
+    return value
+
 
 def redirect_to_file(file_field, missing_message='El documento solicitado no existe'):
     """

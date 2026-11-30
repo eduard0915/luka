@@ -74,8 +74,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }).done(function (response) {
                 if (!response.hasOwnProperty('error')) {
                     $('#myModalGraph').modal('show');
-                    // Actualizar el título del modal dinámicamente
-                    $('#exampleModalLabel').html('<i class="bi bi-graph-up me-2"></i> Comportamiento de "' + data.variable + '" del área "' + data.area + '"');
+                    // Actualizar el título del modal dinámicamente sin interpretar HTML de los datos.
+                    $('#exampleModalLabel')
+                        .text('Comportamiento de "' + data.variable + '" del área "' + data.area + '"')
+                        .prepend($('<i>', {class: 'bi bi-graph-up me-2'}));
                     renderChart(response, data.variable, data.area);
                 } else {
                     alert(response.error);

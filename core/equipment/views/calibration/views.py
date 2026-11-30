@@ -9,14 +9,13 @@ from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 from xhtml2pdf import pisa
 
 from core.company.models import Company
 from core.equipment.forms import CalibrationForm
 from core.equipment.models import Calibration
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.user.models import User
 from luka import settings
 
@@ -28,7 +27,6 @@ class CalibrationListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, L
     template_name = 'calibration/list_calibration.html'
     permission_required = 'equipment.view_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -91,7 +89,6 @@ class CalibrationExpireListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     template_name = 'calibration/list_calibration.html'
     permission_required = 'equipment.view_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -155,7 +152,6 @@ class CalibrationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     template_name = 'calibration/create_calibration.html'
     permission_required = 'equipment.add_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -204,7 +200,7 @@ class CalibrationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class CalibrationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class CalibrationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de calibraciones."""
 
     model = Calibration
@@ -212,7 +208,6 @@ class CalibrationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     template_name = 'calibration/update_calibration.html'
     permission_required = 'equipment.change_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -262,7 +257,7 @@ class CalibrationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class CalibrationDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class CalibrationDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de calibración."""
 
     model = Calibration
@@ -309,7 +304,10 @@ class CalibrationPDFView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Vi
         """Genera y retorna el reporte PDF de una calibración específica."""
         try:
             template = get_template('calibration/pdf_calibration.html')
-            calibration = Calibration.objects.get(pk=self.kwargs['pk'])
+            calibration = Calibration.objects.get(
+                pk=self.kwargs['pk'],
+                equipment_instrumental__laboratory=request.user.active_laboratory,
+            )
             company = Company.objects.first()
 
             context = {

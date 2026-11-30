@@ -5,10 +5,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.forms import SpecificationProductForm, SpecificationProductCalculeForm, \
     SpecificationProductCalculeUpdateForm, SpecificationProductUpdateForm
 from core.product.models import Product, SpecificationProduct
@@ -16,10 +15,9 @@ from core.product.models import Product, SpecificationProduct
 
 class BaseSpecificationProductView(ValidatePermissionRequiredMixin):
     """Vista base para las vistas de especificaciones de productos."""
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.view_specificationproduct'
     template_name = 'modal_three.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -30,7 +28,7 @@ class BaseSpecificationProductView(ValidatePermissionRequiredMixin):
         try:
             action = request.POST.get('action')
             if action == 'add':
-                product = Product.objects.get(pk=self.kwargs.get('pk'))
+                product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
                 form = self.get_form_class()(request.POST, product=product)
             elif action == 'edit':
                 self.object = self.get_object()
@@ -65,13 +63,14 @@ class BaseSpecificationProductView(ValidatePermissionRequiredMixin):
 # Asignación de Especificación a Producto
 class SpecificationProductCreateView(LoginRequiredMixin, BaseSpecificationProductView, CreateView):
     """Vista para asignar una especificación a un producto."""
+    permission_required = 'product.add_specificationproduct'
     model = SpecificationProduct
     form_class = SpecificationProductForm
 
     def get_form_kwargs(self):
         """Inyecta el producto como argumento adicional al formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -84,15 +83,16 @@ class SpecificationProductCreateView(LoginRequiredMixin, BaseSpecificationProduc
 
 
 # Edición de Especificación a Producto
-class SpecificationProductUpdateView(LoginRequiredMixin, BaseSpecificationProductView, UpdateView):
+class SpecificationProductUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseSpecificationProductView, UpdateView):
     """Vista para editar la especificación de un producto."""
+    permission_required = 'product.change_specificationproduct'
     model = SpecificationProduct
     form_class = SpecificationProductUpdateForm
 
     def get_form_kwargs(self):
         """Inyecta la especificación actual al formulario."""
         kwargs = super().get_form_kwargs()
-        spc = SpecificationProduct.objects.get(pk=self.kwargs.get('pk'))
+        spc = SpecificationProduct.objects.get(pk=self.kwargs.get('pk'), product__site=self.request.user.active_laboratory.site)
         kwargs.update({'spc': spc})
         return kwargs
 
@@ -107,13 +107,14 @@ class SpecificationProductUpdateView(LoginRequiredMixin, BaseSpecificationProduc
 # Asignación de Especificación a Producto desde Calculo
 class SpecificationProductCalculeCreateView(LoginRequiredMixin, BaseSpecificationProductView, CreateView):
     """Vista para asignar especificación desde cálculo."""
+    permission_required = 'product.add_specificationproduct'
     model = SpecificationProduct
     form_class = SpecificationProductCalculeForm
 
     def get_form_kwargs(self):
         """Inyecta el producto al formulario de cálculo."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -126,15 +127,16 @@ class SpecificationProductCalculeCreateView(LoginRequiredMixin, BaseSpecificatio
 
 
 # Edición de Asignación Especificación a Producto
-class SpecificationProductCalculeUpdateView(LoginRequiredMixin, BaseSpecificationProductView, UpdateView):
+class SpecificationProductCalculeUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseSpecificationProductView, UpdateView):
     """Vista para editar especificación desde cálculo."""
+    permission_required = 'product.change_specificationproduct'
     model = SpecificationProduct
     form_class = SpecificationProductCalculeUpdateForm
 
     def get_form_kwargs(self):
         """Inyecta la especificación actual al formulario de cálculo."""
         kwargs = super().get_form_kwargs()
-        spc = SpecificationProduct.objects.get(pk=self.kwargs.get('pk'))
+        spc = SpecificationProduct.objects.get(pk=self.kwargs.get('pk'), product__site=self.request.user.active_laboratory.site)
         kwargs.update({'spc': spc})
         return kwargs
 
@@ -147,13 +149,12 @@ class SpecificationProductCalculeUpdateView(LoginRequiredMixin, BaseSpecificatio
 
 
 # Eliminación de Especificación a Producto
-class SpecificationProductDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class SpecificationProductDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar una especificación de producto."""
     model = SpecificationProduct
     template_name = 'delete_modal.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.delete_specificationproduct'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la especificación a eliminar."""
         self.object = self.get_object()

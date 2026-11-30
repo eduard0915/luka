@@ -2,12 +2,27 @@
 
 from datetime import timedelta
 
+from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.hashers import check_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.forms import *
 
 from core.company.models import Company
 from core.user.models import *
 
 SELECT = [(True, 'Si'), (False, 'No')]
+
+
+def validate_password_reuse(user, password):
+    """Impide reutilizar las últimas tres contraseñas registradas del usuario."""
+    if not user or not getattr(user, 'pk', None):
+        return
+    history = PasswordHistoryUser.objects.filter(username=user).order_by('-pass_date')[:3]
+    for record in history:
+        if check_password(password, record.old_pass):
+            raise ValidationError('No puede reutilizar una de sus últimas 3 contraseñas.')
+
 
 
 class UserForm(ModelForm):
@@ -29,7 +44,7 @@ class UserForm(ModelForm):
             'laboratory', 'photo', 'notification_email_oss'
         ]
         widgets = {
-            'password': PasswordInput(render_value=True, attrs={'class': 'form-control'}),
+            'password': PasswordInput(render_value=False, attrs={'class': 'form-control'}),
             'first_name': TextInput(attrs={'class': 'form-control', 'required': True}),
             'last_name': TextInput(attrs={'class': 'form-control', 'required': True}),
             'email': EmailInput(attrs={'class': 'form-control', 'required': True}),
@@ -49,6 +64,13 @@ class UserForm(ModelForm):
             'photo': 'Opcional, máximo 256Kb .jpg .png',
         }
 
+    def clean_password(self):
+        """Valida la contraseña con los validadores configurados en Django."""
+        password = self.cleaned_data.get('password')
+        if password:
+            validate_password(password, self.instance)
+            validate_password_reuse(self.instance, password)
+        return password
 
     def save(self, commit=True):
         """Guarda el usuario, encripta la contraseña si es nueva y asigna los grupos."""
@@ -190,6 +212,14 @@ class UserPasswordUpdateForm(ModelForm):
             'password': 'Reseteo de contraseña de usuario'
         }
 
+    def clean_password(self):
+        """Valida la contraseña con los validadores configurados en Django."""
+        password = self.cleaned_data.get('password')
+        if password:
+            validate_password(password, self.instance)
+            validate_password_reuse(self.instance, password)
+        return password
+
     def save(self, commit=True):
         """Guarda la nueva contraseña del usuario encriptándola si ha cambiado."""
         data = {}
@@ -210,6 +240,19 @@ class UserPasswordUpdateForm(ModelForm):
         except Exception as e:
             data['error'] = str(e)
         return data
+
+
+# Cambio de contraseña por el propio usuario
+class UserPasswordChangeForm(PasswordChangeForm):
+    """Formulario de cambio de contraseña con validación de reutilización."""
+
+    def clean_new_password1(self):
+        """Valida fortaleza y que no se reutilicen las últimas contraseñas."""
+        password = self.cleaned_data.get('new_password1')
+        if password:
+            validate_password(password, self.user)
+            validate_password_reuse(self.user, password)
+        return password
 
 
 # Creación de capacitación

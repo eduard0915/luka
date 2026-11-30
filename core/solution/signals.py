@@ -6,27 +6,64 @@ transacciones y el cálculo de estadísticas de estandarización.
 
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 from django.db.models import F, StdDev, Avg
-from django.db.models.signals import post_save, post_delete
+from django.db.models.signals import post_save, post_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
 from core.reagent.models import TransactionReagent, InventoryReagent
 from core.solution.models import *
+from core.utils import round_sig_figs
+
+
+@receiver(pre_save, sender=Solution)
+def track_solution_confirmation(sender, instance, **kwargs):
+    """Guarda el estado previo de confirmación para descontar inventario solo una vez."""
+    if not instance.pk:
+        instance._was_preparation_confirmed = False
+        return
+    instance._was_preparation_confirmed = bool(
+        Solution.objects.filter(pk=instance.pk).values_list('preparation_confirmed', flat=True).first()
+    )
+
+
+@receiver(pre_save, sender=SolutionStd)
+def track_solution_std_confirmation(sender, instance, **kwargs):
+    """Guarda el estado previo de confirmación de la solución estándar."""
+    if not instance.pk:
+        instance._was_preparation_confirmed = False
+        return
+    instance._was_preparation_confirmed = bool(
+        SolutionStd.objects.filter(pk=instance.pk).values_list('preparation_confirmed', flat=True).first()
+    )
+
+
+
+def _discount_inventory(reagent_id, quantity):
+    """Descuenta stock de forma atómica y evita cantidades negativas."""
+    if not reagent_id or quantity is None:
+        return
+    with transaction.atomic():
+        inventory = InventoryReagent.objects.select_for_update().get(pk=reagent_id)
+        new_quantity = Decimal(str(inventory.quantity_stock)) - Decimal(str(quantity))
+        if new_quantity < 0:
+            raise ValidationError('Stock insuficiente para completar la operación.')
+        inventory.quantity_stock = float(new_quantity)
+        inventory.save(update_fields=['quantity_stock'])
 
 
 # Descuento de inventario de reactivos soluto para soluciones
 @receiver(post_save, sender=Solution)
-def discount_inventory_reagent_solute(sender, instance, **kwargs):
-    """Descuenta del inventario las cantidades de soluto y solvente usadas al confirmar una solución."""
+def discount_inventory_reagent_solute(sender, instance, created, **kwargs):
+    """Descuenta inventario solo al pasar a confirmada (no en cada edición)."""
 
-    if instance.preparation_confirmed and instance.solvent_reagent:
+    was_confirmed = getattr(instance, "_was_preparation_confirmed", False)
+    if instance.preparation_confirmed and not was_confirmed:
 
         # Registro de transacciones, uso de soluto - reactivo
-        InventoryReagent.objects.filter(pk=instance.solute_reagent.id).update(
-            quantity_stock=round((instance.solute_reagent.quantity_stock - instance.quantity_reagent), 2))
+        _discount_inventory(instance.solute_reagent_id, instance.quantity_reagent)
 
         TransactionReagent.objects.create(
             reagent_inventory_id=instance.solute_reagent.id,
@@ -38,31 +75,31 @@ def discount_inventory_reagent_solute(sender, instance, **kwargs):
             user_transaction_id=instance.preparated_by.id,
         )
 
-        # Registro de transacciones, uso de solvente
-        InventoryReagent.objects.filter(pk=instance.solvent_reagent.id).update(
-            quantity_stock=round((instance.solvent_reagent.quantity_stock - instance.quantity_solvent), 2))
+        # Registro de transacciones, uso de solvente (si aplica)
+        if instance.solvent_reagent:
+            _discount_inventory(instance.solvent_reagent_id, instance.quantity_solvent)
 
-        TransactionReagent.objects.create(
-            reagent_inventory_id=instance.solvent_reagent.id,
-            type_transaction='Uso - Preparación Sln',
-            date_transaction=timezone.localdate(),
-            detail_transaction='Solución' + instance.code_solution + ' al ' + str(
-                instance.concentration) + instance.concentration_unit,
-            quantity=instance.quantity_solvent,
-            user_transaction_id=instance.user_creation.id,
-        )
+            TransactionReagent.objects.create(
+                reagent_inventory_id=instance.solvent_reagent.id,
+                type_transaction='Uso - Preparación Sln',
+                date_transaction=timezone.localdate(),
+                detail_transaction='Solución' + instance.code_solution + ' al ' + str(
+                    instance.concentration) + instance.concentration_unit,
+                quantity=instance.quantity_solvent,
+                user_transaction_id=instance.user_creation.id,
+            )
 
 
 # Descuento de inventario de reactivos en preparación de soluciones Estándares
 @receiver(post_save, sender=SolutionStd)
-def discount_reagent_transaction_std(sender, instance, **kwargs):
-    """Descuenta del inventario las cantidades de soluto y solvente usadas al confirmar una solución estándar."""
+def discount_reagent_transaction_std(sender, instance, created, **kwargs):
+    """Descuenta inventario solo al pasar a confirmada (no en cada edición)."""
 
-    if instance.preparation_confirmed and instance.solvent_reagent:
+    was_confirmed = getattr(instance, "_was_preparation_confirmed", False)
+    if instance.preparation_confirmed and not was_confirmed:
 
         # Registro de transacciones, uso de soluto - reactivo
-        InventoryReagent.objects.filter(pk=instance.solute_std.id).update(
-            quantity_stock=round(float(instance.solute_std.quantity_stock) - float(instance.quantity_std), 2))
+        _discount_inventory(instance.solute_std_id, instance.quantity_std)
 
         TransactionReagent.objects.create(
             reagent_inventory_id=instance.solute_std.id,
@@ -74,10 +111,9 @@ def discount_reagent_transaction_std(sender, instance, **kwargs):
             user_transaction_id=instance.user_creation.id,
         )
 
-        # Registro de transacciones, uso de solvente
-        if not instance.solute_std.reagent.ready_to_use:
-            InventoryReagent.objects.filter(pk=instance.solvent_reagent.id).update(
-                quantity_stock=round(instance.solvent_reagent.quantity_stock - instance.quantity_solvent, 2))
+        # Registro de transacciones, uso de solvente (si aplica)
+        if instance.solvent_reagent and not instance.solute_std.reagent.ready_to_use:
+            _discount_inventory(instance.solvent_reagent_id, instance.quantity_solvent)
 
             TransactionReagent.objects.create(
                 reagent_inventory_id=instance.solvent_reagent.id,
@@ -122,7 +158,7 @@ def discount_inventory_std_solution(sender, instance, created, **kwargs):
         # Actualizar Solution STD
         solution = SolutionStd.objects.select_for_update().get(pk=instance.solution_to_standardize_id)
         new_quantity = round(
-            float(solution.quantity_available_std) - float(instance.quantity_standard), 2
+            float(solution.quantity_available_std) - float(instance.quantity_solution), 2
         )
         SolutionStd.objects.filter(pk=instance.solution_to_standardize_id).update(quantity_available_std=new_quantity)
 
@@ -145,7 +181,7 @@ def discount_inventory_std_solution(sender, instance, created, **kwargs):
                 type_transaction='Estandarización',
                 date_transaction=current_time,
                 detail_transaction=detail_text,
-                quantity=instance.quantity_solution,
+                quantity=instance.quantity_standard,
                 user_transaction_id=instance.user_creation.id,
             )
 
@@ -155,7 +191,7 @@ def discount_inventory_std_solution(sender, instance, created, **kwargs):
                 type_transaction='Estandarización',
                 date_transaction=current_time,
                 detail_transaction='Gasto en Estandarización',
-                quantity=instance.quantity_standard,
+                quantity=instance.quantity_solution,
                 user_transaction_id=instance.user_creation.id,
             )
 
@@ -245,36 +281,27 @@ def recalculate_solution_stats_on_delete(sender, instance, **kwargs):
 
 
 def _round_solution_value(value, solution_std=None, decimals=None):
-    """
-    Redondea un valor al número de decimales configurado en el SolutionStdBase
-    de la solución, empleando Decimal para mayor precisión científica.
+    """Redondea usando cifras significativas del SolutionStdBase.
 
-    El valor de ``sig_figs_solution`` se interpreta como número de decimales.
-    Si es ``None``, vacío o ``0`` (o si la solución ya no existe), se usa 4.
-
-    Args:
-        value: Valor a redondear (puede ser None, float, Decimal, etc.)
-        solution_std: Instancia de SolutionStd (puede ser None o estar borrada)
-        decimals: Número de decimales explícito. Si es None se toma de
-                  ``sig_figs_solution`` (default 4)
-
-    Returns:
-        Decimal redondeado o None si el valor es None/inválido
+    ``decimals`` permite forzar un número de decimales para indicadores como RSD.
     """
     if value is None:
         return None
 
     if decimals is None:
         try:
-            decimals = solution_std.solution_std_base.sig_figs_solution or 4
+            sig_figs = solution_std.solution_std_base.sig_figs_solution or 4
         except (AttributeError, ObjectDoesNotExist):
-            decimals = 4
+            sig_figs = 4
+        try:
+            return Decimal(str(round_sig_figs(float(value), sig_figs)))
+        except (ValueError, TypeError, InvalidOperation):
+            return None
 
     try:
         decimals = int(decimals)
-        if decimals <= 0:
-            decimals = 4
-
+        if decimals < 0:
+            decimals = 2
         decimal_value = Decimal(str(value))
         quantize_exp = Decimal(10) ** -decimals
         return decimal_value.quantize(quantize_exp, rounding=ROUND_HALF_UP)

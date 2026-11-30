@@ -5,10 +5,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, View, ListView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.solution.forms import SolutionBaseForm
 from core.solution.models import SolutionBase
 
@@ -18,9 +17,8 @@ class SolutionBaseCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
     model = SolutionBase
     form_class = SolutionBaseForm
     template_name = 'solution/create_solution_base.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_solutionbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de creación de solución base."""
         return super().dispatch(request, *args, **kwargs)
@@ -67,14 +65,13 @@ class SolutionBaseCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
 
 
 # Editar soluciones base
-class SolutionBaseUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SolutionBaseUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una solución base existente."""
     model = SolutionBase
     form_class = SolutionBaseForm
     template_name = 'solution/create_solution_base.html'
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la solución base a editar."""
         self.object = self.get_object()
@@ -124,9 +121,8 @@ class SolutionBaseUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
 # Habilitar soluciones base
 class SolutionBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para habilitar una solución base."""
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de habilitación."""
         return super().dispatch(request, *args, **kwargs)
@@ -135,7 +131,7 @@ class SolutionBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMixin
         """Procesa la habilitación de la solución base vía AJAX."""
         data = {}
         try:
-            instance = SolutionBase.objects.get(pk=kwargs['pk'])
+            instance = SolutionBase.objects.get(pk=kwargs['pk'], solute_reagent_base__site=request.user.active_laboratory.site)
             instance.enable_solution = True
             instance.save()
             data['success'] = True
@@ -148,9 +144,8 @@ class SolutionBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMixin
 # Deshabilitar soluciones base
 class SolutionBaseDisableView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para deshabilitar una solución base."""
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de deshabilitación."""
         return super().dispatch(request, *args, **kwargs)
@@ -159,7 +154,7 @@ class SolutionBaseDisableView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         """Procesa la deshabilitación de la solución base vía AJAX."""
         data = {}
         try:
-            instance = SolutionBase.objects.get(pk=kwargs['pk'])
+            instance = SolutionBase.objects.get(pk=kwargs['pk'], solute_reagent_base__site=request.user.active_laboratory.site)
             instance.enable_solution = False
             instance.save()
             data['success'] = True
@@ -174,9 +169,8 @@ class SolutionBaseListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, 
     """Vista para listar todas las soluciones base registradas."""
     model = SolutionBase
     template_name = 'solution/list_solution_base.html'
-    permission_required = 'reagent.view_reagent'
+    permission_required = 'solution.view_solutionbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición del listado de soluciones base."""
         return super().dispatch(request, *args, **kwargs)

@@ -4,12 +4,11 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
 from core.equipment.forms import ReferencePatternForm, ReferencePatternUpdateForm
 from core.equipment.models import ReferencePattern, EquipmentInstrumental
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 
 
 class ReferencePatternCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, CreateView):
@@ -20,7 +19,6 @@ class ReferencePatternCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'reference_pattern/create_reference_pattern.html'
     permission_required = 'equipment.add_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -47,7 +45,7 @@ class ReferencePatternCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     def get_equipment_instrumental(self):
         """Obtiene y cachea el equipo instrumental asociado a la creación del patrón."""
         if not hasattr(self, '_equipment_instrumental'):
-            self._equipment_instrumental = EquipmentInstrumental.objects.get(pk=self.kwargs['pk'])
+            self._equipment_instrumental = EquipmentInstrumental.objects.get(pk=self.kwargs['pk'], laboratory=self.request.user.active_laboratory)
         return self._equipment_instrumental
 
     def get_form_kwargs(self):
@@ -65,7 +63,7 @@ class ReferencePatternCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class ReferencePatternUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ReferencePatternUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de patrones de referencia."""
 
     model = ReferencePattern
@@ -73,7 +71,6 @@ class ReferencePatternUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'reference_pattern/create_reference_pattern.html'
     permission_required = 'equipment.change_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -107,14 +104,13 @@ class ReferencePatternUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class ReferencePatternDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class ReferencePatternDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista de eliminación de patrones de referencia."""
 
     model = ReferencePattern
     template_name = 'delete_modal.html'
     permission_required = 'equipment.add_calibration'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a eliminar."""
         self.object = self.get_object()

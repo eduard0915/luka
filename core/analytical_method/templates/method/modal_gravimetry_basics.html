@@ -88,7 +88,7 @@
                         var errDivInner = form.querySelector('.errors');
                         if (errDiv && errDivInner) {
                             errDiv.style.display = 'block';
-                            errDivInner.innerHTML = typeof data.error === 'string' ? data.error : JSON.stringify(data.error);
+                            errDivInner.textContent = typeof data.error === 'string' ? data.error : JSON.stringify(data.error);
                         }
                         if (btnSubmit) {
                             btnSubmit.disabled = false;

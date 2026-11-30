@@ -4,19 +4,17 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
 from core.analytical_method.forms import *
 from core.analytical_method.models import AnalyticalMethod, AnalyticalMethodCalculate, AnalyticalMethodCalculateRelation
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 
 class BaseAnalyticalMethodCalculateRelationDetailView(ValidatePermissionRequiredMixin):
     """)Vista base para las operaciones de cálculos relacionados."""
     permission_required = 'analytical_method.view_analyticalmethod'
     template_name = 'modal_one.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -30,7 +28,7 @@ class BaseAnalyticalMethodCalculateRelationDetailView(ValidatePermissionRequired
         """Inyecta argumentos adicionales al formulario según el contexto."""
         kwargs = super().get_form_kwargs()
         if isinstance(self, CreateView):
-            kwargs['analytical_method'] = AnalyticalMethod.objects.get(pk=self.kwargs.get('pk'))
+            kwargs['analytical_method'] = AnalyticalMethod.objects.get(pk=self.kwargs.get('pk'), laboratory=self.request.user.active_laboratory)
         else:
             kwargs['analytical_method'] = self.get_object().analytical_method
         return kwargs
@@ -64,8 +62,9 @@ class BaseAnalyticalMethodCalculateRelationDetailView(ValidatePermissionRequired
         return context
 
 # Creación de descripción de cálculo relacional
-class AnalyticalMethodCalculeRelationDescriptionCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodCalculeRelationDescriptionCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para crear la descripción de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculeRelationDescriptionForm
 
@@ -77,8 +76,9 @@ class AnalyticalMethodCalculeRelationDescriptionCreateView(LoginRequiredMixin, B
         return context
 
 # Edición de descripción de cálculo relacional
-class AnalyticalMethodCalculeRelationDescriptionUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodCalculeRelationDescriptionUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar la descripción de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculeRelationDescriptionForm
 
@@ -90,8 +90,9 @@ class AnalyticalMethodCalculeRelationDescriptionUpdateView(LoginRequiredMixin, B
         return context
 
 # Creación de Cálculo Relacionado
-class AnalyticalMethodCalculateRelationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodCalculateRelationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para crear un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculateRelationForm
 
@@ -103,8 +104,9 @@ class AnalyticalMethodCalculateRelationCreateView(LoginRequiredMixin, BaseAnalyt
         return context
 
 # Edición de Cálculo Relacionado
-class AnalyticalMethodCalculateRelationUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodCalculateRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculateRelationForm
 
@@ -116,8 +118,9 @@ class AnalyticalMethodCalculateRelationUpdateView(LoginRequiredMixin, BaseAnalyt
         return context
 
 # Creación de Cálculo Relacionado con Operación
-class AnalyticalMethodCalculateRelationOperationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodCalculateRelationOperationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para crear una relación de cálculo del método con operaciones (+, −, ×, ÷) y agrupaciones."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculateRelationOperationForm
     template_name = 'modal_four.html'
@@ -130,8 +133,9 @@ class AnalyticalMethodCalculateRelationOperationCreateView(LoginRequiredMixin, B
         return context
 
 # Edición de Cálculo Relacionado con Operación
-class AnalyticalMethodCalculateRelationOperationUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodCalculateRelationOperationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar una relación de cálculo del método con operaciones."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodCalculateRelationOperationForm
     template_name = 'modal_four.html'
@@ -144,8 +148,9 @@ class AnalyticalMethodCalculateRelationOperationUpdateView(LoginRequiredMixin, B
         return context
 
 # Creación Volumen de Estándar Relacional
-class AnalyticalMethodVolumenStdRelationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodVolumenStdRelationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para agregar volumen estándar a un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodVolumenStdRelationForm
 
@@ -157,8 +162,9 @@ class AnalyticalMethodVolumenStdRelationCreateView(LoginRequiredMixin, BaseAnaly
         return context
 
 # Edición Volumen de Estándar Relacional
-class AnalyticalMethodVolumenStdRelationUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodVolumenStdRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar el volumen estándar de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodVolumenStdRelationForm
 
@@ -170,8 +176,9 @@ class AnalyticalMethodVolumenStdRelationUpdateView(LoginRequiredMixin, BaseAnaly
         return context
 
 # Creación Factor Relacional
-class AnalyticalMethodFactorRelationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodFactorRelationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para agregar un factor constante a un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodFactorRelationForm
 
@@ -183,8 +190,9 @@ class AnalyticalMethodFactorRelationCreateView(LoginRequiredMixin, BaseAnalytica
         return context
 
 # Editar Factor Relacional
-class AnalyticalMethodFactorRelationUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodFactorRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar el factor constante de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodFactorRelationForm
 
@@ -196,8 +204,9 @@ class AnalyticalMethodFactorRelationUpdateView(LoginRequiredMixin, BaseAnalytica
         return context
 
 # Agregar Cantidad de Muestra Relacional
-class AnalyticalMethodSampleGramRelationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodSampleGramRelationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para agregar la variable de muestra a un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodSampleGramRelationForm
 
@@ -209,8 +218,9 @@ class AnalyticalMethodSampleGramRelationCreateView(LoginRequiredMixin, BaseAnaly
         return context
 
 # Editar Cantidad de Muestra Relacional
-class AnalyticalMethodSampleGramRelationUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodSampleGramRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar la variable de muestra de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodSampleGramRelationForm
 
@@ -222,8 +232,9 @@ class AnalyticalMethodSampleGramRelationUpdateView(LoginRequiredMixin, BaseAnaly
         return context
 
 # Agregar Variable Relacional
-class AnalyticalMethodVariableRelationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodVariableRelationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """)Vista para agregar una variable a un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodVariableRelationForm
 
@@ -235,8 +246,9 @@ class AnalyticalMethodVariableRelationCreateView(LoginRequiredMixin, BaseAnalyti
         return context
 
 # Editar Variable Relacional
-class AnalyticalMethodVariableUpdateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
+class AnalyticalMethodVariableUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, UpdateView):
     """)Vista para editar la variable de un cálculo relacionado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculateRelation
     form_class = AnalyticalMethodVariableRelationForm
 
@@ -248,11 +260,11 @@ class AnalyticalMethodVariableUpdateView(LoginRequiredMixin, BaseAnalyticalMetho
         return context
 
 # Eliminación de variable de calculo relacional
-class AnalyticalMethodCalculateRelationDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class AnalyticalMethodCalculateRelationDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """)Vista para eliminar un cálculo relacionado."""
     model = AnalyticalMethodCalculateRelation
     template_name = 'method/delete_method_calcule.html'
-    permission_required = 'analytical_method.view_analyticalmethod'
+    permission_required = 'analytical_method.change_analyticalmethod'
 
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
@@ -278,8 +290,9 @@ class AnalyticalMethodCalculateRelationDeleteView(LoginRequiredMixin, ValidatePe
 
 
 # Creación de Cálculo con Operación para AnalyticalMethodCalculate
-class AnalyticalMethodCalculateOperationCreateView(LoginRequiredMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
+class AnalyticalMethodCalculateOperationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodCalculateRelationDetailView, CreateView):
     """Vista para crear un cálculo con operaciones (+, −, ×, ÷) en el método analítico usando AnalyticalMethodCalculate."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculate
     form_class = AnalyticalMethodCalculateOperationForm
     template_name = 'modal_four.html'

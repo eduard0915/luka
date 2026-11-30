@@ -5,10 +5,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView, DetailView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.analytical_method.models import *
 from core.analytical_method.forms import *
 
@@ -18,7 +17,6 @@ class BaseAnalyticalMethodDetailView(ValidatePermissionRequiredMixin):
     template_name = 'modal_three.html'
     # template_name = 'modal_one.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -32,7 +30,7 @@ class BaseAnalyticalMethodDetailView(ValidatePermissionRequiredMixin):
         """Inyecta argumentos adicionales al formulario según el contexto."""
         kwargs = super().get_form_kwargs()
         if isinstance(self, CreateView):
-            kwargs['analytical_method'] = AnalyticalMethod.objects.get(pk=self.kwargs.get('pk'))
+            kwargs['analytical_method'] = AnalyticalMethod.objects.get(pk=self.kwargs.get('pk'), laboratory=self.request.user.active_laboratory)
         else:
             kwargs['analytical_method'] = self.get_object().analytical_method
         return kwargs
@@ -66,8 +64,9 @@ class BaseAnalyticalMethodDetailView(ValidatePermissionRequiredMixin):
         return context
 
 # Soluciones
-class AnalyticalMethodSolutionCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodSolutionCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para asociar una solución a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodSolution
     form_class = AnalyticalMethodSolutionForm
 
@@ -78,8 +77,9 @@ class AnalyticalMethodSolutionCreateView(LoginRequiredMixin, BaseAnalyticalMetho
         context['action'] = 'add'
         return context
 
-class AnalyticalMethodSolutionUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodSolutionUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar la solución asociada a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodSolution
     form_class = AnalyticalMethodSolutionForm
 
@@ -92,8 +92,9 @@ class AnalyticalMethodSolutionUpdateView(LoginRequiredMixin, BaseAnalyticalMetho
 
 
 # Soluciones Estándar Creación
-class AnalyticalMethodSolutionStdCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodSolutionStdCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para asociar una solución estándar a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodSolutionStd
     form_class = AnalyticalMethodSolutionStdForm
 
@@ -106,8 +107,9 @@ class AnalyticalMethodSolutionStdCreateView(LoginRequiredMixin, BaseAnalyticalMe
 
 
 # Soluciones Estándar Edición
-class AnalyticalMethodSolutionStdUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodSolutionStdUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar la solución estándar asociada."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodSolutionStd
     form_class = AnalyticalMethodSolutionStdForm
 
@@ -119,8 +121,9 @@ class AnalyticalMethodSolutionStdUpdateView(LoginRequiredMixin, BaseAnalyticalMe
         return context
 
 # Reactivos
-class AnalyticalMethodReagentCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodReagentCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para asociar un reactivo a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodReagent
     form_class = AnalyticalMethodReagentForm
 
@@ -131,8 +134,9 @@ class AnalyticalMethodReagentCreateView(LoginRequiredMixin, BaseAnalyticalMethod
         context['action'] = 'add'
         return context
 
-class AnalyticalMethodReagentUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodReagentUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar el reactivo asociado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodReagent
     form_class = AnalyticalMethodReagentForm
 
@@ -144,8 +148,9 @@ class AnalyticalMethodReagentUpdateView(LoginRequiredMixin, BaseAnalyticalMethod
         return context
 
 # Equipos
-class AnalyticalMethodEquipmentCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodEquipmentCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para asociar un equipo instrumental a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodEquipment
     form_class = AnalyticalMethodEquipmentForm
 
@@ -156,8 +161,9 @@ class AnalyticalMethodEquipmentCreateView(LoginRequiredMixin, BaseAnalyticalMeth
         context['action'] = 'add'
         return context
 
-class AnalyticalMethodEquipmentUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodEquipmentUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar el equipo asociado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodEquipment
     form_class = AnalyticalMethodEquipmentForm
 
@@ -169,8 +175,9 @@ class AnalyticalMethodEquipmentUpdateView(LoginRequiredMixin, BaseAnalyticalMeth
         return context
 
 # Materiales
-class AnalyticalMethodMaterialCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodMaterialCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para asociar un material instrumental a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodMaterial
     form_class = AnalyticalMethodMaterialForm
 
@@ -181,8 +188,9 @@ class AnalyticalMethodMaterialCreateView(LoginRequiredMixin, BaseAnalyticalMetho
         context['action'] = 'add'
         return context
 
-class AnalyticalMethodMaterialUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodMaterialUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar el material asociado."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodMaterial
     form_class = AnalyticalMethodMaterialForm
 
@@ -194,8 +202,9 @@ class AnalyticalMethodMaterialUpdateView(LoginRequiredMixin, BaseAnalyticalMetho
         return context
 
 # Crear pasos Procedimiento
-class AnalyticalMethodProcedureCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class AnalyticalMethodProcedureCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar un paso de procedimiento a un método analítico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodProcedure
     form_class = AnalyticalMethodProcedureForm
 
@@ -207,8 +216,9 @@ class AnalyticalMethodProcedureCreateView(LoginRequiredMixin, BaseAnalyticalMeth
         return context
 
 # Editar pasos Procedimiento
-class AnalyticalMethodProcedureUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class AnalyticalMethodProcedureUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar un paso de procedimiento."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodProcedure
     form_class = AnalyticalMethodProcedureForm
 
@@ -219,10 +229,11 @@ class AnalyticalMethodProcedureUpdateView(LoginRequiredMixin, BaseAnalyticalMeth
         context['action'] = 'edit'
         return context
 
-class AnalyticalMethodProcedureDetailView(LoginRequiredMixin, DetailView):
+class AnalyticalMethodProcedureDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """)Vista de detalle de un paso de procedimiento."""
     model = AnalyticalMethod
     template_name = 'method/procedure_detail.html'
+    permission_required = 'analytical_method.view_analyticalmethod'
 
     def get_context_data(self, **kwargs):
         """Agrega variables de contexto adicionales al template."""
@@ -231,9 +242,9 @@ class AnalyticalMethodProcedureDetailView(LoginRequiredMixin, DetailView):
         return context
 
 # Eliminación genérica para detalles
-class AnalyticalMethodDetailDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class AnalyticalMethodDetailDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """)Vista para eliminar un recurso asociado a un método analítico."""
-    permission_required = 'analytical_method.view_analyticalmethod'
+    permission_required = 'analytical_method.change_analyticalmethod'
 
     def post(self, request, *args, **kwargs):
         """Procesa la eliminación del registro vía AJAX."""
@@ -246,8 +257,9 @@ class AnalyticalMethodDetailDeleteView(LoginRequiredMixin, ValidatePermissionReq
         return JsonResponse(data)
 
 # Solución Estándar Adicionada en valoración por Retroceso
-class SolutionStdBackValuationCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class SolutionStdBackValuationCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar una solución estándar de retrovaloración."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = SolutionStdBackValuation
     form_class = SolutionStdBackValuationForm
 
@@ -259,8 +271,9 @@ class SolutionStdBackValuationCreateView(LoginRequiredMixin, BaseAnalyticalMetho
         return context
 
 # Solución Estándar Gastada en valoración por Retroceso
-class SolutionStdBackValuationSpentCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class SolutionStdBackValuationSpentCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar el gasto de solución estándar de retrovaloración."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = SolutionStdBackValuation
     form_class = SolutionStdBackValuationSpentForm
 
@@ -275,7 +288,7 @@ class SolutionStdBackValuationDeleteView(AnalyticalMethodDetailDeleteView):
     """)Vista para eliminar una solución estándar de retrovaloración."""
     model = SolutionStdBackValuation
     template_name = 'method/delete_method_calcule.html'
-    permission_required = 'analytical_method.view_analyticalmethod'
+    permission_required = 'analytical_method.change_analyticalmethod'
 
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición HTTP y aplica decoradores CSRF."""
@@ -300,8 +313,9 @@ class SolutionStdBackValuationDeleteView(AnalyticalMethodDetailDeleteView):
         return context
 
 # Componentes de Corridas (Metales Pesados)
-class HeavyMetalCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class HeavyMetalCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar un componente de corrida a un método analítico espectroscópico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = HeavyMetal
     form_class = HeavyMetalForm
 
@@ -312,8 +326,9 @@ class HeavyMetalCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, C
         context['action'] = 'add'
         return context
 
-class HeavyMetalUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class HeavyMetalUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar un componente de corrida."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = HeavyMetal
     form_class = HeavyMetalForm
 
@@ -328,11 +343,12 @@ class HeavyMetalDeleteView(AnalyticalMethodDetailDeleteView):
     """)Vista para eliminar un componente de corrida."""
     model = HeavyMetal
     template_name = 'method/delete_method_calcule.html'
-    permission_required = 'analytical_method.view_analyticalmethod'
+    permission_required = 'analytical_method.change_analyticalmethod'
 
 # Términos de la Ecuación Gravimétrica
-class GravimetryTermCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class GravimetryTermCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar un término a la ecuación de un método gravimétrico."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = GravimetryTerm
     form_class = GravimetryTermForm
 
@@ -343,8 +359,9 @@ class GravimetryTermCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailVie
         context['action'] = 'add'
         return context
 
-class GravimetryTermUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class GravimetryTermUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar un término de la ecuación gravimétrica."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = GravimetryTerm
     form_class = GravimetryTermForm
 
@@ -359,7 +376,7 @@ class GravimetryTermDeleteView(AnalyticalMethodDetailDeleteView):
     """)Vista para eliminar un término de la ecuación gravimétrica."""
     model = GravimetryTerm
     template_name = 'method/delete_method_calcule.html'
-    permission_required = 'analytical_method.view_analyticalmethod'
+    permission_required = 'analytical_method.change_analyticalmethod'
 
     def post(self, request, *args, **kwargs):
         """Procesa la eliminación del término vía AJAX."""
@@ -379,8 +396,9 @@ class GravimetryTermDeleteView(AnalyticalMethodDetailDeleteView):
         return context
 
 # Términos gravimétricos almacenados en AnalyticalMethodCalculate
-class GravimetryCalcTermCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, CreateView):
+class GravimetryCalcTermCreateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, CreateView):
     """)Vista para agregar un término (básicos o constante) a la ecuación desde AnalyticalMethodCalculate."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculate
     form_class = GravimetryCalcTermForm
     template_name = 'method/modal_gravimetry_calc_term.html'
@@ -392,8 +410,9 @@ class GravimetryCalcTermCreateView(LoginRequiredMixin, BaseAnalyticalMethodDetai
         context['action'] = 'add'
         return context
 
-class GravimetryCalcTermUpdateView(LoginRequiredMixin, BaseAnalyticalMethodDetailView, UpdateView):
+class GravimetryCalcTermUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodDetailView, UpdateView):
     """)Vista para editar un término (básicos o constante) de la ecuación en AnalyticalMethodCalculate."""
+    permission_required = 'analytical_method.change_analyticalmethod'
     model = AnalyticalMethodCalculate
     form_class = GravimetryCalcTermForm
     template_name = 'method/modal_gravimetry_calc_term.html'

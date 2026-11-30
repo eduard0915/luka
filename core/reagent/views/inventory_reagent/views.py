@@ -5,6 +5,7 @@ transferencia de inventario de reactivos y descarga de certificados de calidad.
 """
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
 from django.http import JsonResponse, HttpResponse
@@ -13,11 +14,10 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.reagent.forms import InventoryReagentForm, InventoryReagentTransferForm
 from core.reagent.models import InventoryReagent, TransactionReagent, Reagent
 from core.solution.models import SolutionStd, code_solution_std_generator, TransactionSolutionStd, SolutionStdBase
@@ -35,7 +35,6 @@ class InventoryReagentCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     permission_required = 'reagent.add_reagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición inicializando el objeto como None."""
         self.object = None
@@ -83,7 +82,6 @@ class InventoryReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMix
     template_name = 'inventory_reagent/list_inventory_reagent.html'
     permission_required = 'reagent.view_inventoryreagent'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición sin inicializar el objeto."""
         return super().dispatch(request, *args, **kwargs)
@@ -95,7 +93,7 @@ class InventoryReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMix
             action = request.POST['action']
             if action == 'searchdata':
                 data = []
-                if request.user.laboratory:
+                if request.user.active_laboratory:
                     inventory_reagents = list(InventoryReagent.objects.values(
                         'id',
                         'reagent__description_reagent',
@@ -110,7 +108,7 @@ class InventoryReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                         'purity',
                         'certificate_quality',
                         'density'
-                    ).filter(reagent__site=request.user.laboratory.site).order_by('-date_creation'))
+                    ).filter(reagent__site=request.user.active_laboratory.site).order_by('-date_creation'))
                 else:
                     inventory_reagents = []
                 return JsonResponse(inventory_reagents, safe=False)
@@ -132,7 +130,7 @@ class InventoryReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMix
         return context
 
 
-class InventoryReagentDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class InventoryReagentDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para mostrar el detalle de un registro de inventario de reactivo."""
 
     model = InventoryReagent
@@ -156,7 +154,7 @@ class InventoryReagentDetailView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class InventoryReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class InventoryReagentUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar un registro de entrada de inventario de reactivo."""
 
     model = InventoryReagent
@@ -166,7 +164,6 @@ class InventoryReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
     permission_required = 'reagent.change_inventoryreagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -204,7 +201,7 @@ class InventoryReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class InventoryReagentDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class InventoryReagentDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar un registro de inventario de reactivo."""
 
     model = InventoryReagent
@@ -236,7 +233,7 @@ class InventoryReagentDeleteView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class InventoryReagentTransferView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class InventoryReagentTransferView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para transferir un reactivo del inventario a una solución estándar."""
 
     model = InventoryReagent
@@ -310,18 +307,26 @@ class CertificateQualityDownloadView(LoginRequiredMixin, ValidatePermissionRequi
             return HttpResponse('La solicitud es incorrecta, faltan parámetros', status=400)
         if doc_type != 'certificate_quality':
             return HttpResponse('El documento solicitado no existe para el tipo de archivo', status=404)
+        laboratory = getattr(request.user, 'active_laboratory', None)
+        if laboratory is None:
+            return HttpResponse('El documento solicitado no existe', status=404)
         try:
-            document = InventoryReagent.objects.get(id=doc_id)
+            document = InventoryReagent.objects.get(
+                id=doc_id, reagent__site=laboratory.site)
         except InventoryReagent.DoesNotExist:
             return HttpResponse('El documento solicitado no existe', status=404)
         return redirect_to_file(document.certificate_quality)
 
 
+@login_required
 @require_http_methods(["GET"])
 def get_reagent_info(request, reagent_id):
-    """Retorna información de un reactivo en formato JSON para consumo AJAX."""
+    """Retorna información de un reactivo del laboratorio activo."""
+    laboratory = getattr(request.user, 'active_laboratory', None)
+    if laboratory is None:
+        return JsonResponse({'error': 'Reactivo no encontrado'}, status=404)
     try:
-        reagent = Reagent.objects.get(id=reagent_id)
+        reagent = Reagent.objects.get(id=reagent_id, site=laboratory.site)
         return JsonResponse({
             'volumetric': reagent.volumetric,
             'purity_unit': reagent.purity_unit,

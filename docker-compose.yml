@@ -32,10 +32,6 @@ services:
   scheduler-luka:
     build:
       context: .
-      args:
-        - SECRET_KEY=${SECRET_KEY}
-        - DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-luka:5432/${POSTGRES_DB}
-        - MEDIA_URL=${MEDIA_URL}
     # Ruta ABSOLUTA, no `supercronic` a secas: como PID 1 supercronic activa el reaper,
     # que se re-ejecuta con ForkExec(os.Args[0]) sin resolver el PATH. Con el nombre
     # pelado falla al arrancar con "Failed to fork exec: no such file or directory".
@@ -57,6 +53,13 @@ services:
       - BUCKET=${BUCKET}
       - REGION_NAME=${REGION_NAME}
       - MEDIA_URL=${MEDIA_URL}
+      - EMAIL_HOST=${EMAIL_HOST}
+      - EMAIL_HOST_USER=${EMAIL_HOST_USER}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      - EMAIL_PORT=${EMAIL_PORT}
+      - EMAIL_USE_TLS=${EMAIL_USE_TLS}
+      - SITE_URL=${SITE_URL}
     depends_on:
       db-luka:
         condition: service_healthy

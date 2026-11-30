@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof $ !== 'undefined') {
-        $('#data').DataTable({
+        var table = $('#data').DataTable({
             responsive: true,
             autoWidth: false,
             destroy: true,
@@ -14,8 +14,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 type: 'POST',
                 data: function (d) {
                     d.action = 'searchdata';
-                    d.status_filter = typeof status_filter !== 'undefined' ? status_filter : '';
+                    d.status_filter = $('#id_filter_status').val() || '';
                     d.out_specification = typeof out_specification !== 'undefined' ? out_specification : '';
+                    d.filter_point = $('#id_filter_point').val() || '';
+                    d.filter_number_sample = $('#id_filter_number_sample').val() || '';
+                    d.filter_date_start = $('#id_filter_date_start').val() || '';
+                    d.filter_date_end = $('#id_filter_date_end').val() || '';
+                    d.filter_batch_number = $('#id_filter_batch_number').val() || '';
+                    d.filter_created_by = $('#id_filter_created_by').val() || '';
                 },
                 dataSrc: ""
             },
@@ -23,6 +29,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 {'data': 'group_sampling'},
                 {'data': 'number_sample'},
                 {'data': 'date_sampling_scheduled'},
+                {'data': 'batch_number'},
                 {'data': 'sampling_created_by__get_full_name'},
                 {'data': 'status_sampling'},
                 {'data': 'id'}
@@ -40,7 +47,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 },
                 {
-                    targets: [4],
+                    targets: [5],
                     class: 'td-actions text-center align-middle',
                     render: function (data, type, row) {
                         let status = data;
@@ -71,6 +78,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     targets: [3],
                     class: 'td-actions text-center align-middle',
                     render: function (data) {
+                        if (!data || data === 'None' || data === 'null') {
+                            return 'NA';
+                        }
+                        return data;
+                    }
+                },
+                {
+                    targets: [4],
+                    class: 'td-actions text-center align-middle',
+                    render: function (data) {
                         if (!data || data === 'None' || data === '') {
                             return 'Automático';
                         }
@@ -78,7 +95,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 },
                 {
-                    targets: [5],
+                    targets: [6],
                     class: 'td-actions text-center align-middle',
                     orderable: false,
                     render: function (data, type, row) {
@@ -94,6 +111,48 @@ document.addEventListener('DOMContentLoaded', function () {
             ],
             initComplete: function (settings, json) {
             }
+        });
+
+        // Recarga al cambiar filtros (fechas, selects, etc.)
+        var clearingFilters = false;
+        $('.filter-control').on('change', function () {
+            table.ajax.reload();
+        });
+
+        // El datepicker no dispara 'change' al elegir en el calendario
+        $('#id_filter_date_start, #id_filter_date_end').on('changeDate', function () {
+            if (!clearingFilters) {
+                table.ajax.reload();
+            }
+        });
+
+        // Recarga con debounce mientras se escribe en los filtros de texto
+        var filterTimer;
+        $('.filter-text').on('keyup', function (event) {
+            if (event.key === 'Enter') {
+                clearTimeout(filterTimer);
+                table.ajax.reload();
+                return;
+            }
+            clearTimeout(filterTimer);
+            filterTimer = setTimeout(function () {
+                table.ajax.reload();
+            }, 400);
+        });
+
+        // Limpia todos los filtros y restaura el estado inicial de la vista
+        $('#btn_clear_filters').on('click', function () {
+            clearingFilters = true;
+            $('.filter-control').val('');
+            $('.filter-control').each(function () {
+                if (this.datepicker) {
+                    this.datepicker.setDate({clear: true});
+                }
+            });
+            $('#id_filter_status').val(typeof status_filter !== 'undefined' ? status_filter : '');
+            $('.select2').trigger('change.select2');
+            clearingFilters = false;
+            table.ajax.reload();
         });
     }
 });

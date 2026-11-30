@@ -7,11 +7,11 @@ from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import FormView, ListView, View
 
-from core.analytical_method.models import AnalyticalMethod
+from core.analytical_method.models import AnalyticalMethod, HeavyMetal
 from core.mixins import ValidatePermissionRequiredMixin
+from core.product.models import Product
 from core.sampling.forms import MassiveSampleAnalysisUploadForm
 from core.sampling.models import MassiveSampleAnalysis
 from core.sampling.services import build_massive_analysis_template, process_massive_analysis_excel
@@ -29,7 +29,6 @@ class MassiveSampleAnalysisListView(LoginRequiredMixin, ValidatePermissionRequir
     template_name = 'massive_analysis_sampling/list_massive_analysis.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -44,15 +43,15 @@ class MassiveSampleAnalysisListView(LoginRequiredMixin, ValidatePermissionRequir
             'heavy_metal',
             'analized_by'
         ).prefetch_related('analytical_method__heavymetal_set')
-        if self.request.user.laboratory:
+        if self.request.user.active_laboratory:
             return qs.filter(
-                Q(sampling_process__group_sampling__sampling_point__product__site=self.request.user.laboratory.site) |
-                Q(sampling_process__point_sampling__product__site=self.request.user.laboratory.site)
+                Q(sampling_process__group_sampling__sampling_point__product__site=self.request.user.active_laboratory.site) |
+                Q(sampling_process__point_sampling__product__site=self.request.user.active_laboratory.site)
             )
         return qs.none()
 
     def apply_filters(self, qs, request):
-        """Aplica los filtros avanzados: fechas, analista, método y muestra."""
+        """Aplica los filtros avanzados: fechas, analista, método, muestra, producto, metal y resultado."""
         start_date = request.POST.get('start_date')
         end_date = request.POST.get('end_date')
 
@@ -75,6 +74,24 @@ class MassiveSampleAnalysisListView(LoginRequiredMixin, ValidatePermissionRequir
         sample = request.POST.get('sample', '').strip()
         if sample:
             qs = qs.filter(sampling_process__number_sample__icontains=sample)
+
+        product = request.POST.get('product')
+        if product:
+            qs = qs.filter(
+                Q(sampling_process__point_sampling__product_id=product) |
+                Q(sampling_process__group_sampling__sampling_point__product_id=product))
+
+        metal = request.POST.get('metal')
+        if metal:
+            qs = qs.filter(heavy_metal_id=metal)
+
+        result_min = request.POST.get('result_min', '').strip()
+        if result_min:
+            qs = qs.filter(result__gte=result_min)
+
+        result_max = request.POST.get('result_max', '').strip()
+        if result_max:
+            qs = qs.filter(result__lte=result_max)
 
         return qs
 
@@ -128,14 +145,26 @@ class MassiveSampleAnalysisListView(LoginRequiredMixin, ValidatePermissionRequir
         context['title'] = 'Listado de Metales Pesados'
         context['list_url'] = reverse_lazy('sampling:list_massive_sample_analysis')
         context['entity'] = 'Metales Pesados'
+        base_qs = self.get_queryset()
         context['analysts'] = User.objects.filter(
-            pk__in=self.get_queryset().exclude(analized_by__isnull=True)
+            pk__in=base_qs.exclude(analized_by__isnull=True)
             .values_list('analized_by', flat=True).distinct()
         ).order_by('first_name', 'last_name')
         context['analytical_methods'] = AnalyticalMethod.objects.filter(
-            pk__in=self.get_queryset().exclude(analytical_method__isnull=True)
+            pk__in=base_qs.exclude(analytical_method__isnull=True)
             .values_list('analytical_method', flat=True).distinct()
         ).order_by('description_analytical_method')
+        context['heavy_metals'] = HeavyMetal.objects.filter(
+            analytical_method_id__in=context['analytical_methods'].values_list('id', flat=True)
+        ).order_by('metal_description')
+
+        user = self.request.user
+        if user.active_laboratory:
+            context['products'] = Product.objects.filter(
+                site=user.active_laboratory.site
+            ).order_by('description_product')
+        else:
+            context['products'] = Product.objects.none()
         return context
 
 

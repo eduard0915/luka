@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.views import PasswordResetView, PasswordResetDoneView, PasswordResetConfirmView, PasswordResetCompleteView, LoginView
+from django.core.cache import cache
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -22,6 +23,16 @@ class FormResetPasswordView(PasswordResetView):
     """Vista que muestra el formulario para solicitar el restablecimiento de contraseña."""
 
     template_name = 'resetpwd_form.html'
+
+    def form_valid(self, form):
+        """Limita la frecuencia de solicitudes por IP/correo sin revelar si existe."""
+        email = (form.cleaned_data.get('email') or '').strip().lower()
+        remote_addr = self.request.META.get('REMOTE_ADDR', 'desconocida')
+        key = f'password-reset:{remote_addr}:{email}'
+        if cache.get(key):
+            return redirect('password_reset_done')
+        cache.set(key, True, 300)
+        return super().form_valid(form)
 
     def get_context_data(self, **kwargs):
         """Agrega el título 'Restablecer Contraseña' al contexto de la plantilla."""

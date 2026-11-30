@@ -11,11 +11,10 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
 from core.analytical_method.models import AnalyticalMethodSolution
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.sampling.models import SamplingAnalysis
 from core.solution.forms import TransactionSolutionForm, TransactionSolutionUpdateForm
 from core.solution.models import TransactionSolution
@@ -33,15 +32,16 @@ class TransactionSolutionCreateView(LoginRequiredMixin, ValidatePermissionRequir
     model = TransactionSolution
     form_class = TransactionSolutionForm
     template_name = 'solution/create_transaction_solution.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_transactionsolution'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Carga el análisis y la solución del método asociados a la transacción."""
         self.object = None
-        self.analysis = get_object_or_404(SamplingAnalysis, pk=self.kwargs.get('analysis_pk'))
+        self.analysis = get_object_or_404(
+            scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), request.user.active_laboratory),
+            pk=self.kwargs.get('analysis_pk'))
         self.analytical_method_solution = get_object_or_404(
-            AnalyticalMethodSolution, pk=self.kwargs.get('ams_pk'))
+            AnalyticalMethodSolution, pk=self.kwargs.get('ams_pk'), analytical_method=self.analysis.analytical_method)
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
@@ -89,14 +89,13 @@ class TransactionSolutionCreateView(LoginRequiredMixin, ValidatePermissionRequir
         return context
 
 
-class TransactionSolutionUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class TransactionSolutionUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar el uso de una solución registrado en un análisis."""
     model = TransactionSolution
     form_class = TransactionSolutionUpdateForm
     template_name = 'solution/create_transaction_solution.html'
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_transactionsolution'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la transacción a editar."""
         self.object = self.get_object()
@@ -132,11 +131,11 @@ class TransactionSolutionUpdateView(LoginRequiredMixin, ValidatePermissionRequir
         return context
 
 
-class TransactionSolutionDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class TransactionSolutionDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar el uso de una solución y devolver la cantidad al inventario."""
     model = TransactionSolution
     template_name = 'solution/delete_transaction_solution.html'
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.delete_transactionsolution'
 
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la transacción a eliminar."""

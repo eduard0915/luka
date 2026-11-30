@@ -3,9 +3,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.views.generic import CreateView, UpdateView, DeleteView
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
-
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.analytical_method.models import DependentCalculation
 from core.analytical_method.forms import DependentCalculationForm
 from core.product.models import Product
@@ -14,10 +12,9 @@ from core.product.models import Product
 class BaseDependentCalculationView(ValidatePermissionRequiredMixin):
     """Vista base para las operaciones CRUD de cálculos dependientes."""
 
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'analytical_method.view_dependentcalculation'
     template_name = 'modal_one.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         return super().dispatch(request, *args, **kwargs)
 
@@ -26,7 +23,7 @@ class BaseDependentCalculationView(ValidatePermissionRequiredMixin):
         try:
             action = request.POST.get('action')
             if action == 'add':
-                product = Product.objects.get(pk=self.kwargs.get('pk'))
+                product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
                 form = self.get_form_class()(request.POST, product=product)
             elif action == 'edit':
                 self.object = self.get_object()
@@ -57,6 +54,7 @@ class BaseDependentCalculationView(ValidatePermissionRequiredMixin):
 
 class DependentCalculationCreateView(LoginRequiredMixin, BaseDependentCalculationView, CreateView):
     """Vista para agregar un cálculo dependiente a un producto."""
+    permission_required = 'analytical_method.add_dependentcalculation'
 
     model = DependentCalculation
     form_class = DependentCalculationForm
@@ -68,8 +66,9 @@ class DependentCalculationCreateView(LoginRequiredMixin, BaseDependentCalculatio
         return context
 
 
-class DependentCalculationUpdateView(LoginRequiredMixin, BaseDependentCalculationView, UpdateView):
+class DependentCalculationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseDependentCalculationView, UpdateView):
     """Vista para editar un cálculo dependiente de un producto."""
+    permission_required = 'analytical_method.change_dependentcalculation'
 
     model = DependentCalculation
     form_class = DependentCalculationForm
@@ -81,8 +80,9 @@ class DependentCalculationUpdateView(LoginRequiredMixin, BaseDependentCalculatio
         return context
 
 
-class DependentCalculationDeleteView(LoginRequiredMixin, BaseDependentCalculationView, DeleteView):
+class DependentCalculationDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseDependentCalculationView, DeleteView):
     """Vista para eliminar un cálculo dependiente de un producto."""
+    permission_required = 'analytical_method.delete_dependentcalculation'
 
     model = DependentCalculation
     template_name = 'delete_modal.html'

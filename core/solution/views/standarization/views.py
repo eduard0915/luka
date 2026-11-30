@@ -1,12 +1,11 @@
 """Vistas para la configuración de estandarización entre soluciones y estándares."""
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView
 
 from core.solution.forms import StandardizationForm, StandardizationUpdateForm
@@ -19,9 +18,8 @@ class StandardizationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
     model = Standardization
     form_class = StandardizationForm
     template_name = 'standarization/create_std_sln.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_standardization'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de creación de configuración de estandarización."""
         return super().dispatch(request, *args, **kwargs)
@@ -47,7 +45,7 @@ class StandardizationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
     def get_form_kwargs(self):
         """Agrega el reactivo a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        sln_std_base = SolutionStdBase.objects.get(pk=self.kwargs.get('pk'))
+        sln_std_base = SolutionStdBase.objects.get(pk=self.kwargs.get('pk'), solute_std_base__site=self.request.user.active_laboratory.site)
         kwargs.update({'sln_std_base': sln_std_base})
         return kwargs
 
@@ -61,14 +59,13 @@ class StandardizationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
 
 
 # Edición de configuración de estandarización
-class StandardizationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class StandardizationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar la configuración de estandarización existente."""
     model = Standardization
     form_class = StandardizationUpdateForm
     template_name = 'standarization/create_std_sln.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.change_standardization'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la configuración de estandarización a editar y maneja la petición."""
         self.object = self.get_object()

@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from core.company.models import Company
 from core.equipment.models import Maintenance, Calibration, EquipmentInstrumental
+from core.laboratory.models import Laboratory
 from core.sampling.models import SamplingProcess, SamplingAnalysis
 from core.user.models import Training
 
@@ -26,7 +27,19 @@ def extras_processor(request):
         context['training_expire_count'] = Training.objects.filter(
             user__slug=request.user.slug, training_status='Vencido').count()
 
-        user_site = getattr(getattr(request.user, 'laboratory', None), 'site', None)
+        active_laboratory = getattr(request.user, 'active_laboratory', None)
+        context['active_laboratory'] = active_laboratory
+        context['is_administrator'] = getattr(request, 'is_administrator', False)
+
+        if context['is_administrator']:
+            context['available_laboratories'] = list(
+                Laboratory.objects
+                .filter(enable_laboratory=True)
+                .select_related('site', 'process')
+                .order_by('site__site_name', 'laboratory_name')
+            )
+
+        user_site = getattr(active_laboratory, 'site', None)
 
         if user_site is not None:
             site_sampling_filter = (

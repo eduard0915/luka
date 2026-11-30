@@ -198,7 +198,10 @@
                 // Use fetch API instead of $.ajax
                 fetch(url, {
                     method: 'POST',
-                    body: data
+                    body: data,
+                    headers: {
+                        'X-CSRFToken': getCSRFToken()
+                    }
                 })
                     .then(response => response.json())
                     .then(response => {

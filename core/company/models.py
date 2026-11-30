@@ -9,7 +9,7 @@ import uuid
 from django.db import models
 
 from core.validators import validator_file_image
-from luka.settings import MEDIA_URL, STATIC_URL
+from luka.settings import STATIC_URL
 
 
 class Company(models.Model):
@@ -39,7 +39,7 @@ class Company(models.Model):
     def get_logo(self):
         """Retorna la URL del logotipo de la empresa o una imagen por defecto si no existe."""
         if self.company_logo:
-            return '{}{}'.format(MEDIA_URL, self.company_logo)
+            return self.company_logo.url
         return '{}{}'.format(STATIC_URL, 'img/empty.png')
 
     class Meta:

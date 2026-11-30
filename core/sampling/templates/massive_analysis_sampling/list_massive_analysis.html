@@ -19,37 +19,81 @@
             </button>
         </div>
     </div>
-    <div class="row mb-3">
-        <div class="col-md-2">
-            <label>Fecha Inicio</label>
-            <input type="date" class="form-control" name="start_date" id="id_start_date">
+    <div class="card mb-3">
+        <div class="card-header py-2">
+            <i class="bi bi-funnel me-2"></i> Búsqueda Avanzada
         </div>
-        <div class="col-md-2">
-            <label>Fecha Final</label>
-            <input type="date" class="form-control" name="end_date" id="id_end_date">
-        </div>
-        <div class="col-md-3">
-            <label>Analizado por</label>
-            <select class="form-control select2" name="analized_by" id="id_analized_by">
-                <option value="">---------</option>
-                {% for u in analysts %}
-                    <option value="{{ u.id }}">{{ u.get_full_name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label>Método de Análisis</label>
-            <select class="form-control select2" name="analytical_method" id="id_analytical_method">
-                <option value="">---------</option>
-                {% for m in analytical_methods %}
-                    <option value="{{ m.id }}">{{ m.description_analytical_method }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="col-md-2">
-            <label>Muestra</label>
-            <input type="text" class="form-control" name="sample" id="id_sample"
-                   placeholder="N° de Muestra" autocomplete="off">
+        <div class="card-body py-3">
+            <div class="row g-2">
+                <div class="col-md-2">
+                    <label class="form-label fw-bold" for="id_start_date">Fecha Inicio</label>
+                    <input type="text" class="form-control form-control-sm filter-control"
+                           data-datepicker="1" placeholder="yyyy-mm-dd" autocomplete="off"
+                           name="start_date" id="id_start_date">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold" for="id_end_date">Fecha Final</label>
+                    <input type="text" class="form-control form-control-sm filter-control"
+                           data-datepicker="1" placeholder="yyyy-mm-dd" autocomplete="off"
+                           name="end_date" id="id_end_date">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold" for="id_sample">Muestra</label>
+                    <input type="text" class="form-control form-control-sm filter-control"
+                           name="sample" id="id_sample" placeholder="N&deg; de Muestra" autocomplete="off">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold" for="id_product">Producto</label>
+                    <select class="form-select form-select-sm filter-control select2" name="product" id="id_product">
+                        <option value="">Todos</option>
+                        {% for p in products %}
+                            <option value="{{ p.id }}">{{ p.description_product }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold" for="id_analytical_method">M&eacute;todo de An&aacute;lisis</label>
+                    <select class="form-select form-select-sm filter-control select2" name="analytical_method" id="id_analytical_method">
+                        <option value="">Todos</option>
+                        {% for m in analytical_methods %}
+                            <option value="{{ m.id }}">{{ m.description_analytical_method }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold" for="id_metal">Metal</label>
+                    <select class="form-select form-select-sm filter-control select2" name="metal" id="id_metal">
+                        <option value="">Todos</option>
+                        {% for metal in heavy_metals %}
+                            <option value="{{ metal.id }}">{{ metal.metal_description }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold" for="id_analized_by">Analizado por</label>
+                    <select class="form-select form-select-sm filter-control select2" name="analized_by" id="id_analized_by">
+                        <option value="">Todos</option>
+                        {% for u in analysts %}
+                            <option value="{{ u.id }}">{{ u.get_full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold" for="id_result_min">Resultado desde</label>
+                    <input type="number" step="any" class="form-control form-control-sm filter-control"
+                           name="result_min" id="id_result_min">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold" for="id_result_max">Resultado hasta</label>
+                    <input type="number" step="any" class="form-control form-control-sm filter-control"
+                           name="result_max" id="id_result_max">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn_clear_filters">
+                        <i class="bi bi-x-lg"></i> Limpiar
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 

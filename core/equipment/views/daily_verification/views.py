@@ -2,6 +2,7 @@
 
 import os
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
 from django.template.loader import get_template
@@ -9,7 +10,6 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 from xhtml2pdf import pisa
@@ -17,7 +17,7 @@ from xhtml2pdf import pisa
 from core.company.models import Company
 from core.equipment.forms import DailyVerificationForm
 from core.equipment.models import DailyVerification, EquipmentInstrumental, ReferencePattern
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from luka import settings
 
 from django.conf import settings
@@ -31,7 +31,6 @@ class DailyVerificationListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     template_name = 'daily_verification/list_daily_verification.html'
     permission_required = 'equipment.view_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -149,7 +148,6 @@ class DailyVerificationChartView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'daily_verification/chart_daily_verification.html'
     permission_required = 'equipment.view_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -230,7 +228,6 @@ class DailyVerificationCreateView(LoginRequiredMixin, ValidatePermissionRequired
     template_name = 'daily_verification/create_daily_verification.html'
     permission_required = 'equipment.add_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -278,7 +275,7 @@ class DailyVerificationCreateView(LoginRequiredMixin, ValidatePermissionRequired
         return context
 
 
-class DailyVerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class DailyVerificationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de verificaciones diarias."""
 
     model = DailyVerification
@@ -286,7 +283,6 @@ class DailyVerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequired
     template_name = 'daily_verification/create_daily_verification.html'
     permission_required = 'equipment.change_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -334,7 +330,7 @@ class DailyVerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequired
         return context
 
 
-class DailyVerificationDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class DailyVerificationDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de verificación diaria."""
 
     model = DailyVerification
@@ -390,7 +386,10 @@ class DailyVerificationPDFView(LoginRequiredMixin, ValidatePermissionRequiredMix
         try:
             template = get_template('daily_verification/pdf_daily_verification.html')
             context = {
-                'verification': DailyVerification.objects.get(pk=self.kwargs['pk']),
+                'verification': DailyVerification.objects.get(
+                    pk=self.kwargs['pk'],
+                    equipment_instrumental__laboratory=request.user.active_laboratory,
+                ),
                 'company': Company.objects.first(),
                 'today': timezone.now(),
             }
@@ -408,11 +407,16 @@ class DailyVerificationPDFView(LoginRequiredMixin, ValidatePermissionRequiredMix
             return HttpResponseRedirect(reverse_lazy('equipment:list_daily_verification'))
 
 
+@login_required
 @require_http_methods(["GET"])
 def get_equipment_data(request, equipment_id):
-    """Retorna los patrones de referencia vigentes y la unidad de tolerancia de un equipo instrumental."""
+    """Retorna los patrones vigentes de un equipo del laboratorio activo."""
+    laboratory = getattr(request.user, 'active_laboratory', None)
+    if laboratory is None:
+        return JsonResponse({'success': False, 'error': 'Equipo no encontrado'})
     try:
-        equipment = EquipmentInstrumental.objects.get(id=equipment_id)
+        equipment = EquipmentInstrumental.objects.get(
+            id=equipment_id, laboratory=laboratory)
 
         patterns = ReferencePattern.objects.filter(
             equipment_instrumental_id=equipment_id,
@@ -432,7 +436,7 @@ def get_equipment_data(request, equipment_id):
     except Exception as e:
         data = {
             'success': False,
-            'error': str(e)
+            'error': 'No fue posible obtener los datos del equipo'
         }
 
     return JsonResponse(data)
@@ -454,7 +458,7 @@ def get_equipment_data(request, equipment_id):
 #     except Exception as e:
 #         data = {
 #             'success': False,
-#             'error': str(e)
+#             'error': 'No fue posible obtener los datos del equipo'
 #         }
 #
 #     return JsonResponse(data)

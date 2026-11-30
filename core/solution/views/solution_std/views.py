@@ -4,7 +4,7 @@ confirmación de preparación, detalle y generación de etiquetas PDF."""
 import os
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,14 +13,13 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 from xhtml2pdf import pisa
 
 from core.company.models import Company
 from core.laboratory.models import Laboratory
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.reagent.models import InventoryReagent
 from core.solution.forms import SolutionStandardForm, SolutionStdConfirmedForm, SolutionStdUpdateForm
 from core.solution.models import SolutionStd, TransactionSolutionStd, StandardizationSolution, Standardization
@@ -34,9 +33,8 @@ class SolutionStandardCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     model = SolutionStd
     form_class = SolutionStandardForm
     template_name = 'solution_std/create_solution_std.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_solutionstd'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición inicializando el objeto como nulo."""
         self.object = None
@@ -93,14 +91,13 @@ class SolutionStandardCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
 
 
 # Confirmar Preparación de Sln Estándar
-class SolutionStdConfirmedUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SolutionStdConfirmedUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para confirmar la preparación de una solución estándar."""
     model = SolutionStd
     form_class = SolutionStdConfirmedForm
     template_name = 'solution/confirmed_solution.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.change_solutionstd'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la solución estándar a confirmar y maneja la petición."""
         self.object = self.get_object()
@@ -141,7 +138,6 @@ class SolutionStdListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, L
     template_name = 'solution/list_solution.html'
     permission_required = 'solution.view_solutionstd'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición del listado de soluciones estándar."""
         return super().dispatch(request, *args, **kwargs)
@@ -199,7 +195,7 @@ class SolutionStdListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, L
                     'preparated_std_by__last_name',
                     'preparated_std_by__cargo',
                     'preparated_std_by',
-                ).filter(laboratory=request.user.laboratory).order_by('-code_solution_std'))
+                ).filter(laboratory=request.user.active_laboratory).order_by('-code_solution_std'))
 
                 # Formatear el nombre completo
                 for std in stds:
@@ -230,14 +226,13 @@ class SolutionStdListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, L
 
 
 # Edición de Soluciones Estándar
-class SolutionStandardUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SolutionStandardUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una solución estándar existente."""
     model = SolutionStd
     form_class = SolutionStdUpdateForm
     template_name = 'solution_std/update_solution_std.html'
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionstd'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         self.object = self.get_object()
         return super().dispatch(request, *args, **kwargs)
@@ -274,9 +269,8 @@ class SolutionStandardUpdateView(LoginRequiredMixin, ValidatePermissionRequiredM
 # Desechar Remanente de Solución Estándar
 class SolutionStdDiscardRemainingView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para desechar el remanente de una solución estándar (quantity_available_std = 0)."""
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionstd'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de descarte del remanente."""
         return super().dispatch(request, *args, **kwargs)
@@ -297,7 +291,7 @@ class SolutionStdDiscardRemainingView(LoginRequiredMixin, ValidatePermissionRequ
         try:
             action = request.POST.get('action')
             if action == 'discard':
-                instance = SolutionStd.objects.get(pk=kwargs['pk'])
+                instance = SolutionStd.objects.get(pk=kwargs['pk'], laboratory=request.user.active_laboratory)
                 instance.quantity_available_std = 0
                 instance.save()
                 data['success'] = True
@@ -310,11 +304,11 @@ class SolutionStdDiscardRemainingView(LoginRequiredMixin, ValidatePermissionRequ
 
 
 # Detalle de Solución Estándar
-class SolutionStdDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class SolutionStdDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de una solución estándar, mostrando transacciones y configuraciones."""
     model = SolutionStd
     template_name = 'solution_std/detail_solution_std.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.view_solutionstd'
 
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de detalle de la solución estándar."""
@@ -339,13 +333,16 @@ class SolutionStdDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
 
 
 @login_required
+@permission_required('reagent.view_inventoryreagent', raise_exception=True)
 @require_http_methods(["GET"])
 def get_inventory_reagent_data(request, reagent_id):
-    """
-    API endpoint para obtener datos de un reactivo del inventario
-    """
+    """Obtiene datos de un reactivo de inventario de la planta activa."""
+    laboratory = getattr(request.user, 'active_laboratory', None)
+    if laboratory is None:
+        return JsonResponse({'error': 'Reactivo no encontrado'}, status=404)
     try:
-        inventory_reagent = InventoryReagent.objects.select_related('reagent').get(id=reagent_id)
+        inventory_reagent = InventoryReagent.objects.select_related('reagent').get(
+            id=reagent_id, reagent__site=laboratory.site)
 
         data = {
             'id': str(inventory_reagent.id),
@@ -372,13 +369,13 @@ def get_inventory_reagent_data(request, reagent_id):
     except InventoryReagent.DoesNotExist:
         return JsonResponse({'error': 'Reactivo no encontrado'}, status=404)
     except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+        return JsonResponse({'error': 'No fue posible obtener el reactivo'}, status=500)
 
 
 # Etiqueta de Identificación de Solución Estándar
 class SolutionStdLabelPDFDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para generar la etiqueta PDF de identificación de una solución estándar."""
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.view_solutionstd'
 
     @staticmethod
     def link_callback(uri, rel):
@@ -409,7 +406,8 @@ class SolutionStdLabelPDFDetailView(LoginRequiredMixin, ValidatePermissionRequir
         """Genera y retorna el PDF de la etiqueta de identificación de la solución estándar."""
         try:
             template = get_template('solution_std/label_solution_std.html')
-            sln = SolutionStd.objects.get(pk=self.kwargs['pk'])
+            sln = SolutionStd.objects.get(
+                pk=self.kwargs['pk'], laboratory=request.user.active_laboratory)
             company = Company.objects.first()
 
             context = {
@@ -425,7 +423,7 @@ class SolutionStdLabelPDFDetailView(LoginRequiredMixin, ValidatePermissionRequir
                 if os.path.isfile(logo_path):
                     context['company_logo_path'] = logo_path
                 else:
-                    print(f'Advertencia: Logo no encontrado en: {logo_path}')
+                    context['company_logo_url'] = company.company_logo.url
 
             html = template.render(context)
             response = HttpResponse(content_type='application/pdf')

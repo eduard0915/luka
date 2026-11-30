@@ -33,7 +33,7 @@ class Command(BaseCommand):
 
         media_root = os.path.abspath(settings.MEDIA_ROOT)
         source_root = os.path.abspath(os.path.join(media_root, options['prefix']))
-        if not source_root.startswith(media_root):
+        if os.path.commonpath((media_root, source_root)) != media_root:
             raise CommandError('--prefix no puede salir de MEDIA_ROOT')
         if not os.path.isdir(source_root):
             raise CommandError(f'La ruta no existe: {source_root}')

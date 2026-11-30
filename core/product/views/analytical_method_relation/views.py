@@ -10,9 +10,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.views.generic import CreateView, UpdateView, DeleteView
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
-
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.forms import (
     ProductCalculateRelationDescriptionForm, ProductCalculateRelationForm,
     ProductVolumenStdRelationForm, ProductFactorRelationForm, ProductSampleGramRelationForm,
@@ -25,10 +23,9 @@ from core.analytical_method.models import AnalyticalMethodCalculateRelation, Dep
 class BaseProductCalculateRelationView(ValidatePermissionRequiredMixin):
     """Vista base con permisos y lógica compartida para las relaciones de cálculo de productos."""
 
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'analytical_method.view_analyticalmethodcalculaterelation'
     template_name = 'modal_one.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la petición HTTP con protección CSRF desactivada."""
         return super().dispatch(request, *args, **kwargs)
@@ -39,8 +36,8 @@ class BaseProductCalculateRelationView(ValidatePermissionRequiredMixin):
         try:
             action = request.POST.get('action')
             if action == 'add':
-                product = Product.objects.get(pk=self.kwargs.get('pk'))
-                dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'))
+                product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
+                dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'), product__site=self.request.user.active_laboratory.site)
                 form = self.get_form_class()(
                     request.POST, product=product, dependent_calculation=dependent_calculation)
             elif action == 'edit':
@@ -73,6 +70,7 @@ class BaseProductCalculateRelationView(ValidatePermissionRequiredMixin):
 
 class ProductCalculateRelationDescriptionCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una descripción de cálculo relacional para un producto."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationDescriptionForm
@@ -80,7 +78,7 @@ class ProductCalculateRelationDescriptionCreateView(LoginRequiredMixin, BaseProd
     def get_form_kwargs(self):
         """Inyecta el producto actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -92,8 +90,9 @@ class ProductCalculateRelationDescriptionCreateView(LoginRequiredMixin, BaseProd
         return context
 
 
-class ProductCalculateRelationDescriptionUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductCalculateRelationDescriptionUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una descripción de cálculo relacional de un producto."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationDescriptionForm
@@ -108,6 +107,7 @@ class ProductCalculateRelationDescriptionUpdateView(LoginRequiredMixin, BaseProd
 
 class ProductCalculateRelationCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una relación de cálculo con un método analítico."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationForm
@@ -115,7 +115,7 @@ class ProductCalculateRelationCreateView(LoginRequiredMixin, BaseProductCalculat
     def get_form_kwargs(self):
         """Inyecta el producto actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -127,8 +127,9 @@ class ProductCalculateRelationCreateView(LoginRequiredMixin, BaseProductCalculat
         return context
 
 
-class ProductCalculateRelationUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductCalculateRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una relación de cálculo de un producto."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationForm
@@ -143,6 +144,7 @@ class ProductCalculateRelationUpdateView(LoginRequiredMixin, BaseProductCalculat
 
 class ProductCalculateRelationAddCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para relacionar un cálculo registrado en un consecutivo anterior."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationAddForm
@@ -150,8 +152,8 @@ class ProductCalculateRelationAddCreateView(LoginRequiredMixin, BaseProductCalcu
     def get_form_kwargs(self):
         """Inyecta el producto y el cálculo dependiente actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
-        dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
+        dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'), product__site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product, 'dependent_calculation': dependent_calculation})
         return kwargs
 
@@ -163,8 +165,9 @@ class ProductCalculateRelationAddCreateView(LoginRequiredMixin, BaseProductCalcu
         return context
 
 
-class ProductCalculateRelationAddUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductCalculateRelationAddUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar la relación con un cálculo de un consecutivo anterior."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationAddForm
@@ -179,6 +182,7 @@ class ProductCalculateRelationAddUpdateView(LoginRequiredMixin, BaseProductCalcu
 
 class ProductCalculateRelationOperationCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una relación de cálculo con operaciones (+, −, ×, ÷) y agrupaciones."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationOperationForm
@@ -187,8 +191,8 @@ class ProductCalculateRelationOperationCreateView(LoginRequiredMixin, BaseProduc
     def get_form_kwargs(self):
         """Inyecta el producto y el cálculo dependiente actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
-        dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
+        dependent_calculation = DependentCalculation.objects.get(pk=self.kwargs.get('dep_pk'), product__site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product, 'dependent_calculation': dependent_calculation})
         return kwargs
 
@@ -200,8 +204,9 @@ class ProductCalculateRelationOperationCreateView(LoginRequiredMixin, BaseProduc
         return context
 
 
-class ProductCalculateRelationOperationUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductCalculateRelationOperationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una relación de cálculo con operaciones de un producto."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductCalculateRelationOperationForm
@@ -217,6 +222,7 @@ class ProductCalculateRelationOperationUpdateView(LoginRequiredMixin, BaseProduc
 
 class ProductVolumenStdRelationCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una relación de volumen estándar en un cálculo."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductVolumenStdRelationForm
@@ -224,7 +230,7 @@ class ProductVolumenStdRelationCreateView(LoginRequiredMixin, BaseProductCalcula
     def get_form_kwargs(self):
         """Inyecta el producto actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -236,8 +242,9 @@ class ProductVolumenStdRelationCreateView(LoginRequiredMixin, BaseProductCalcula
         return context
 
 
-class ProductVolumenStdRelationUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductVolumenStdRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una relación de volumen estándar de un cálculo."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductVolumenStdRelationForm
@@ -252,6 +259,7 @@ class ProductVolumenStdRelationUpdateView(LoginRequiredMixin, BaseProductCalcula
 
 class ProductFactorRelationCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una relación de factor constante en un cálculo."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductFactorRelationForm
@@ -264,8 +272,9 @@ class ProductFactorRelationCreateView(LoginRequiredMixin, BaseProductCalculateRe
         return context
 
 
-class ProductFactorRelationUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductFactorRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una relación de factor constante de un cálculo."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductFactorRelationForm
@@ -280,6 +289,7 @@ class ProductFactorRelationUpdateView(LoginRequiredMixin, BaseProductCalculateRe
 
 class ProductSampleGramRelationCreateView(LoginRequiredMixin, BaseProductCalculateRelationView, CreateView):
     """Vista para crear una relación de cantidad de muestra en un cálculo."""
+    permission_required = 'analytical_method.add_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductSampleGramRelationForm
@@ -287,7 +297,7 @@ class ProductSampleGramRelationCreateView(LoginRequiredMixin, BaseProductCalcula
     def get_form_kwargs(self):
         """Inyecta el producto actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -299,8 +309,9 @@ class ProductSampleGramRelationCreateView(LoginRequiredMixin, BaseProductCalcula
         return context
 
 
-class ProductSampleGramRelationUpdateView(LoginRequiredMixin, BaseProductCalculateRelationView, UpdateView):
+class ProductSampleGramRelationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, UpdateView):
     """Vista para editar una relación de cantidad de muestra de un cálculo."""
+    permission_required = 'analytical_method.change_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     form_class = ProductSampleGramRelationForm
@@ -313,8 +324,9 @@ class ProductSampleGramRelationUpdateView(LoginRequiredMixin, BaseProductCalcula
         return context
 
 
-class ProductCalculateRelationDeleteView(LoginRequiredMixin, BaseProductCalculateRelationView, DeleteView):
+class ProductCalculateRelationDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseProductCalculateRelationView, DeleteView):
     """Vista para eliminar una relación de cálculo de un producto."""
+    permission_required = 'analytical_method.delete_analyticalmethodcalculaterelation'
 
     model = AnalyticalMethodCalculateRelation
     template_name = 'delete_modal.html'

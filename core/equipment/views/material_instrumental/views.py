@@ -5,12 +5,11 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy, reverse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 
 from core.equipment.forms import MaterialInstrumentalForm
 from core.equipment.models import MaterialInstrumental
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 
 
 class MaterialInstrumentalCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, CreateView):
@@ -21,7 +20,6 @@ class MaterialInstrumentalCreateView(LoginRequiredMixin, ValidatePermissionRequi
     template_name = 'material_instrumental/create_material.html'
     permission_required = 'equipment.add_materialinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -82,7 +80,6 @@ class MaterialInstrumentalListView(LoginRequiredMixin, ValidatePermissionRequire
     template_name = 'material_instrumental/list_material.html'
     permission_required = 'equipment.view_materialinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -130,7 +127,7 @@ class MaterialInstrumentalListView(LoginRequiredMixin, ValidatePermissionRequire
         return context
 
 
-class MaterialInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class MaterialInstrumentalUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de materiales instrumentales."""
 
     model = MaterialInstrumental
@@ -138,7 +135,6 @@ class MaterialInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequi
     template_name = 'material_instrumental/update_material.html'
     permission_required = 'equipment.change_materialinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -192,7 +188,7 @@ class MaterialInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequi
         return context
 
 
-class MaterialInstrumentalDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class MaterialInstrumentalDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de material instrumental."""
 
     model = MaterialInstrumental

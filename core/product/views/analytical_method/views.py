@@ -9,10 +9,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.models import Product, AnalyticalMethodProduct
 from core.product.forms import AnalyticalMethodProductForm
 
@@ -20,10 +19,9 @@ from core.product.forms import AnalyticalMethodProductForm
 class BaseAnalyticalMethodProductView(ValidatePermissionRequiredMixin):
     """Vista base con permisos y lógica compartida para métodos analíticos de producto."""
 
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.view_analyticalmethodproduct'
     template_name = 'modal_one.html'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la petición HTTP con protección CSRF desactivada."""
         return super().dispatch(request, *args, **kwargs)
@@ -34,7 +32,7 @@ class BaseAnalyticalMethodProductView(ValidatePermissionRequiredMixin):
         try:
             action = request.POST.get('action')
             if action == 'add':
-                product = Product.objects.get(pk=self.kwargs.get('pk'))
+                product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
                 form = self.get_form_class()(request.POST, product=product)
             elif action == 'edit':
                 self.object = self.get_object()
@@ -66,6 +64,7 @@ class BaseAnalyticalMethodProductView(ValidatePermissionRequiredMixin):
 
 class AnalyticalMethodProductCreateView(LoginRequiredMixin, BaseAnalyticalMethodProductView, CreateView):
     """Vista para agregar un método analítico a un producto."""
+    permission_required = 'product.add_analyticalmethodproduct'
 
     model = AnalyticalMethodProduct
     form_class = AnalyticalMethodProductForm
@@ -78,8 +77,9 @@ class AnalyticalMethodProductCreateView(LoginRequiredMixin, BaseAnalyticalMethod
         return context
 
 
-class AnalyticalMethodProductUpdateView(LoginRequiredMixin, BaseAnalyticalMethodProductView, UpdateView):
+class AnalyticalMethodProductUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodProductView, UpdateView):
     """Vista para editar la asignación de un método analítico a un producto."""
+    permission_required = 'product.change_analyticalmethodproduct'
 
     model = AnalyticalMethodProduct
     form_class = AnalyticalMethodProductForm
@@ -92,8 +92,9 @@ class AnalyticalMethodProductUpdateView(LoginRequiredMixin, BaseAnalyticalMethod
         return context
 
 
-class AnalyticalMethodProductDeleteView(LoginRequiredMixin, BaseAnalyticalMethodProductView, DeleteView):
+class AnalyticalMethodProductDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, BaseAnalyticalMethodProductView, DeleteView):
     """Vista para eliminar la asignación de un método analítico a un producto."""
+    permission_required = 'product.delete_analyticalmethodproduct'
 
     model = AnalyticalMethodProduct
     template_name = 'delete_modal.html'

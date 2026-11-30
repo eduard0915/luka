@@ -5,24 +5,34 @@ import os
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.db.models import Q
 from django.template.loader import get_template
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.safestring import mark_safe
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, ListView, DetailView
 from xhtml2pdf import pisa
 
 from core.analytical_method.models import AnalyticalMethodCalculateRelation, AnalyticalMethodCalculate
 from core.company.models import Company
-from core.mixins import ValidatePermissionRequiredMixin
-from core.product.models import SpecificationProduct
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
+from core.product.models import SamplePoint, SpecificationProduct
 from core.sampling.forms import *
 from core.sampling.models import SamplingProcess, SamplingAnalysis, SamplingAnalysisProcessing, SamplingAnalysisProcessingRelation
+from core.user.models import User
 from core.utils import format_form_errors
 from luka import settings
+
+SAMPLING_STATUS_CHOICES = [
+    ('Programada', 'Programada'),
+    ('Confirmada', 'Confirmada'),
+    ('En Proceso', 'En Proceso'),
+    ('Aprobado', 'Aprobado'),
+    ('Rechazado', 'Rechazado'),
+    ('Cancelado', 'Cancelado'),
+]
 
 
 class SamplingProcessCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, CreateView):
@@ -34,7 +44,6 @@ class SamplingProcessCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
     permission_required = 'sampling.add_samplingprocess'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = None
@@ -72,7 +81,7 @@ class SamplingProcessCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
         return context
 
 
-class SamplingProcessUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingProcessUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de procesos de muestreo."""
     model = SamplingProcess
     form_class = SamplingProcessForm
@@ -81,7 +90,6 @@ class SamplingProcessUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMi
     permission_required = 'sampling.change_samplingprocess'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -125,7 +133,6 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
     template_name = 'process_sampling/list_process_sampling.html'
     permission_required = 'sampling.view_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -140,9 +147,17 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
                 status_filter = request.POST.get('status_filter', None)
                 out_specification = request.POST.get('out_specification', None)
 
+                # Filtros de búsqueda avanzada
+                filter_point = request.POST.get('filter_point', '').strip()
+                filter_number_sample = request.POST.get('filter_number_sample', '').strip()
+                filter_date_start = request.POST.get('filter_date_start', '').strip()
+                filter_date_end = request.POST.get('filter_date_end', '').strip()
+                filter_batch_number = request.POST.get('filter_batch_number', '').strip()
+                filter_created_by = request.POST.get('filter_created_by', '').strip()
+
                 user = get_current_user()
                 
-                if not user.laboratory:
+                if not user.active_laboratory:
                     return JsonResponse([], safe=False)
 
                 qs = SamplingProcess.objects.select_related(
@@ -150,14 +165,31 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
                     'point_sampling',
                     'sampling_created_by'
                 ).filter(
-                    Q(group_sampling__sampling_point__specification__product__site=user.laboratory.site) |
-                    Q(point_sampling__specification__product__site=user.laboratory.site)
+                    Q(group_sampling__sampling_point__specification__product__site=user.active_laboratory.site) |
+                    Q(point_sampling__specification__product__site=user.active_laboratory.site)
                 ).distinct()
                 
                 if status_filter:
                     qs = qs.filter(status_sampling=status_filter)
 
-                user_site = request.user.laboratory.site
+                if filter_point:
+                    qs = qs.filter(
+                        Q(group_sampling__sampling_point_id=filter_point) |
+                        Q(point_sampling_id=filter_point))
+                if filter_number_sample:
+                    qs = qs.filter(number_sample__icontains=filter_number_sample)
+                if filter_date_start:
+                    qs = qs.filter(date_sampling_scheduled__date__gte=filter_date_start)
+                if filter_date_end:
+                    qs = qs.filter(date_sampling_scheduled__date__lte=filter_date_end)
+                if filter_batch_number:
+                    qs = qs.filter(batch_number__icontains=filter_batch_number)
+                if filter_created_by == 'automatic':
+                    qs = qs.filter(sampling_created_by__isnull=True)
+                elif filter_created_by:
+                    qs = qs.filter(sampling_created_by_id=filter_created_by)
+
+                user_site = request.user.active_laboratory.site
 
                 if out_specification == 'True':
                     qs = qs.filter(samplinganalysis__comply='No Cumple').filter(
@@ -179,7 +211,8 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
                     'point_sampling__sample_point_code',
                     'point_sampling__sample_point_name',
                     'point_sampling__product__description_product',
-                    'status_sampling'
+                    'status_sampling',
+                    'batch_number'
                 ).order_by('-date_sampling'))
 
                 # Formatea de campos
@@ -211,7 +244,7 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         return JsonResponse(data, safe=False)
 
     def get_context_data(self, **kwargs):
-        """Agrega el título, URL de creación y filtro de estado al contexto."""
+        """Agrega el título, URL de creación y filtros de búsqueda al contexto."""
         context = super().get_context_data(**kwargs)
         context['title'] = 'Muestreos'
         context['create_url'] = reverse_lazy('sampling:create_sampling_process')
@@ -219,6 +252,26 @@ class SamplingProcessListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         context['div'] = '12'
         context['icon'] = 'fa-solid fa-vials'
         context['status_filter'] = ''
+        context['sampling_status_choices'] = SAMPLING_STATUS_CHOICES
+
+        user = self.request.user
+        if user.active_laboratory:
+            site = user.active_laboratory.site
+            context['sampling_points'] = SamplePoint.objects.select_related('product').filter(
+                product__site=site
+            ).order_by('sample_point_name')
+            created_by_ids = SamplingProcess.objects.filter(
+                Q(group_sampling__sampling_point__product__site=site) |
+                Q(point_sampling__product__site=site)
+            ).exclude(
+                sampling_created_by__isnull=True
+            ).values_list('sampling_created_by_id', flat=True).distinct()
+            context['sampling_users'] = User.objects.filter(
+                id__in=created_by_ids
+            ).order_by('first_name', 'last_name')
+        else:
+            context['sampling_points'] = SamplePoint.objects.none()
+            context['sampling_users'] = User.objects.none()
         return context
 
 
@@ -270,7 +323,7 @@ class SamplingProcessOutSpecificationListView(SamplingProcessListView):
         return context
 
 
-class SamplingProcessDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class SamplingProcessDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para el detalle de un proceso de muestreo."""
     model = SamplingProcess
     template_name = 'process_sampling/detail_process_sampling.html'
@@ -293,7 +346,7 @@ class SamplingProcessDetailView(LoginRequiredMixin, ValidatePermissionRequiredMi
         """Agrega especificaciones, análisis, ecuaciones y cálculos al contexto."""
         context = super().get_context_data(**kwargs)
         context['title'] = 'Detalle de Proceso de Muestreo'
-        context['entity'] = self.object
+        context['entity'] = self.object.point_sampling.product if self.object.point_sampling else self.object.group_sampling.sampling_point.product
 
         # Obtener el punto de muestreo y el producto asociado
         sampling_point = (
@@ -427,14 +480,13 @@ class SamplingProcessDetailView(LoginRequiredMixin, ValidatePermissionRequiredMi
         return context
 
 
-class SamplingProcessImageUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingProcessImageUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para actualizar la foto de la muestra."""
     model = SamplingProcess
     form_class = SamplingProcessImageForm
     template_name = 'process_sampling/confirmation_sampling.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -463,14 +515,13 @@ class SamplingProcessImageUpdateView(LoginRequiredMixin, ValidatePermissionRequi
         return context
 
 
-class SamplingProcessConfirmedUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingProcessConfirmedUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la confirmación de recepción de muestra."""
     model = SamplingProcess
     form_class = SamplingProcessConfirmedForm
     template_name = 'process_sampling/confirmation_sampling.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -500,14 +551,13 @@ class SamplingProcessConfirmedUpdateView(LoginRequiredMixin, ValidatePermissionR
         return context
 
 
-class SamplingProcessInProcessUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingProcessInProcessUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para cambiar el estado de la muestra a 'En Proceso'."""
     model = SamplingProcess
     form_class = SamplingProcessInProcessForm
     template_name = 'process_sampling/confirmation_sampling.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada y obtiene el objeto."""
         self.object = self.get_object()
@@ -540,14 +590,13 @@ class SamplingProcessInProcessUpdateView(LoginRequiredMixin, ValidatePermissionR
         return context
 
 
-class SamplingProcessApprovedUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingProcessApprovedUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la aprobación del control de calidad de la muestra."""
     model = SamplingProcess
     form_class = SamplingProcessApprovedForm
     template_name = 'process_sampling/confirmation_sampling.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -606,11 +655,15 @@ class SamplingProcessQualityCertificatePDFView(LoginRequiredMixin, ValidatePermi
         return path
 
     def get_object(self):
-        """Obtiene el proceso con las relaciones críticas precargadas."""
+        """Obtiene el proceso del laboratorio activo con sus relaciones."""
         return SamplingProcess.objects.select_related(
             'group_sampling__sampling_point__product',
             'point_sampling__product'
-        ).get(pk=self.kwargs['pk'])
+        ).get(
+            Q(group_sampling__sampling_point__product__site=self.request.user.active_laboratory.site) |
+            Q(point_sampling__product__site=self.request.user.active_laboratory.site),
+            pk=self.kwargs['pk'],
+        )
 
     def get(self, request, *args, **kwargs):
         """Genera y retorna el Certificado de Calidad en PDF."""
@@ -690,6 +743,8 @@ class SamplingProcessQualityCertificatePDFView(LoginRequiredMixin, ValidatePermi
                 logo_path = os.path.join(settings.MEDIA_ROOT, str(company.company_logo))
                 if os.path.isfile(logo_path):
                     context['company_logo_path'] = logo_path
+                else:
+                    context['company_logo_url'] = company.company_logo.url
 
             html = template.render(context)
             response = HttpResponse(content_type='application/pdf')

@@ -10,15 +10,16 @@ function initDatePickers() {
         input.classList.add('form-control');
 
         if (!input.dataset.datepickerEnhanced) {
+            const isSmall = input.classList.contains('form-control-sm');
             const group = document.createElement('div');
-            group.className = 'input-group';
+            group.className = isSmall ? 'input-group input-group-sm' : 'input-group';
             const parent = input.parentNode;
             parent.insertBefore(group, input);
             group.appendChild(input);
 
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'btn btn-outline-secondary';
+            btn.className = isSmall ? 'btn btn-sm btn-outline-secondary' : 'btn btn-outline-secondary';
             btn.setAttribute('aria-label', 'Abrir calendario');
             btn.innerHTML = '<i class="bi bi-calendar-date"></i>';
             group.appendChild(btn);

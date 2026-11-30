@@ -2,18 +2,52 @@
 
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import JsonResponse
-from django.urls import reverse_lazy
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views import View
 from django.views.generic import CreateView, ListView, UpdateView, DetailView, FormView
 
+from core.laboratory.models import Laboratory
+from core.middleware import SELECTED_LABORATORY_SESSION_KEY
 from core.mixins import ValidatePermissionRequiredMixin
-from core.user.forms import UserForm, UserUpdateAdminForm, UserUpdateForm, UserPasswordUpdateForm
+from core.user.forms import (
+    UserForm, UserUpdateAdminForm, UserUpdateForm, UserPasswordUpdateForm,
+    UserPasswordChangeForm,
+)
 from core.user.models import User, Training, Competence
+from core.utils import is_administrator
+
+
+# Selección de laboratorio activo para Administradores
+class SelectLaboratoryView(LoginRequiredMixin, View):
+    """Guarda en la sesión el laboratorio seleccionado por un Administrador."""
+
+    def post(self, request, *args, **kwargs):
+        """Valida el laboratorio, actualiza la sesión y redirige a la página de origen."""
+        if not is_administrator(request.user):
+            raise PermissionDenied
+
+        laboratory_id = (request.POST.get('laboratory') or '').strip()
+        try:
+            laboratory = Laboratory.objects.get(pk=laboratory_id, enable_laboratory=True)
+        except (Laboratory.DoesNotExist, ValidationError, ValueError, TypeError):
+            raise Http404('Laboratorio no encontrado')
+
+        request.session[SELECTED_LABORATORY_SESSION_KEY] = str(laboratory.pk)
+
+        next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
+        allowed_hosts = {request.get_host()}
+        if not next_url or not url_has_allowed_host_and_scheme(
+            next_url, allowed_hosts=allowed_hosts, require_https=request.is_secure()
+        ):
+            next_url = reverse('start:start')
+        return redirect(next_url)
 
 
 # Creación de usuario
@@ -26,7 +60,6 @@ class UserCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Create
     permission_required = 'user.add_user'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Deshabilita la protección CSRF e inicializa el objeto en None."""
         self.object = None
@@ -71,7 +104,6 @@ class UserListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListView
     template_name = 'user/list_user.html'
     permission_required = 'user.add_user'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Deshabilita la protección CSRF para esta vista."""
         return super().dispatch(request, *args, **kwargs)
@@ -133,7 +165,6 @@ class UserUpdateAdminView(LoginRequiredMixin, ValidatePermissionRequiredMixin, U
     permission_required = 'user.change_user'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto de usuario antes de procesar la solicitud de edición."""
         self.object = self.get_object()
@@ -172,14 +203,28 @@ class UserUpdateAdminView(LoginRequiredMixin, ValidatePermissionRequiredMixin, U
 
 
 # Edición de usuario
-class UserUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class UserUpdateView(LoginRequiredMixin, UpdateView):
     """Vista para que un usuario edite su propia información de perfil."""
     model = User
     form_class = UserUpdateForm
     template_name = 'user/create_user.html'
-    permission_required = 'user.view_user'
 
-    @method_decorator(csrf_exempt)
+    def get_queryset(self):
+        """Restringe la edición al propio usuario salvo que tenga cambio de usuarios."""
+        queryset = User.objects.all()
+        user = self.request.user
+        if user.has_perm('user.change_user') or is_administrator(user):
+            return queryset
+        return queryset.filter(pk=user.pk)
+
+    def get_object(self, queryset=None):
+        """Verifica explícitamente que el usuario solo edite su propio perfil."""
+        obj = super().get_object(queryset=queryset)
+        user = self.request.user
+        if obj.pk != user.pk and not (user.has_perm('user.change_user') or is_administrator(user)):
+            raise PermissionDenied
+        return obj
+
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto de usuario antes de procesar la solicitud de edición."""
         self.object = self.get_object()
@@ -208,13 +253,12 @@ class UserUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Update
     def get_context_data(self, **kwargs):
         """Agrega el contexto necesario para la plantilla de edición de perfil."""
         context = super().get_context_data(**kwargs)
-        user = User.objects.get(slug=self.kwargs.get('slug'))
         context['title'] = 'Edición de Usuarios'
         context['entity'] = 'Edición Usuario'
         context['action'] = 'edit'
         context['div'] = '11'
         context['icon'] = 'bi bi-person-fill-gear'
-        context['list_url'] = reverse_lazy('user:user_detail', kwargs={'slug': user.slug})       
+        context['list_url'] = reverse_lazy('user:user_detail', kwargs={'slug': self.object.slug})
         return context
 
 
@@ -253,22 +297,20 @@ class UserDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Detail
 
 
 # Cambio de contraseña por usuario
-class UserChangePasswordView(LoginRequiredMixin, ValidatePermissionRequiredMixin, FormView):
+class UserChangePasswordView(LoginRequiredMixin, FormView):
     """Vista para que un usuario cambie su propia contraseña."""
     model = User
-    form_class = PasswordChangeForm
+    form_class = UserPasswordChangeForm
     template_name = 'user/change_password.html'
-    permission_required = 'user.view_user'
     success_url = reverse_lazy('user:change_password')
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Deshabilita la protección CSRF para esta vista."""
         return super().dispatch(request, *args, **kwargs)
 
     def get_form(self, form_class=None):
         """Retorna el formulario de cambio de contraseña con las clases de Bootstrap aplicadas."""
-        form = PasswordChangeForm(user=self.request.user)
+        form = UserPasswordChangeForm(user=self.request.user)
         form.fields['old_password'].widget.attrs['class'] = 'form-control'
         form.fields['new_password1'].widget.attrs['class'] = 'form-control'
         form.fields['new_password2'].widget.attrs['class'] = 'form-control'
@@ -280,7 +322,7 @@ class UserChangePasswordView(LoginRequiredMixin, ValidatePermissionRequiredMixin
         try:
             action = request.POST['action']
             if action == 'edit':
-                form = PasswordChangeForm(user=request.user, data=request.POST)
+                form = UserPasswordChangeForm(user=request.user, data=request.POST)
                 if form.is_valid():
                     form.save()
                     update_session_auth_hash(request, form.user)
@@ -315,7 +357,6 @@ class UserPasswordUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
     permission_required = 'user.change_user'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto de usuario antes de procesar la solicitud de reseteo de contraseña."""
         self.object = self.get_object()

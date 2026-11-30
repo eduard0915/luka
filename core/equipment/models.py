@@ -10,6 +10,7 @@ from django.db import models, transaction
 from core.laboratory.models import Laboratory
 from core.models import BaseModel
 from core.user.models import User
+from core.validators import validator_document_file, validator_image_upload
 
 
 class EquipmentInstrumental(BaseModel):
@@ -27,8 +28,8 @@ class EquipmentInstrumental(BaseModel):
     date_disabled = models.DateField(verbose_name='Fecha de Inactivación', null=True, blank=True)
     time_use = models.FloatField(verbose_name='Tiempo de Uso (Años)', null=True, blank=True)
     responsible_user = models.ForeignKey(User, verbose_name='Responsable', on_delete=models.CASCADE)
-    photo_equipment = models.FileField(upload_to='equipment/instrumental/%Y%m%d', verbose_name='Foto del Equipo', null=True, blank=True)
-    manual_equipment = models.FileField(upload_to='equipment/instrumental/%Y%m%d', verbose_name='Manual de Operación', null=True, blank=True)
+    photo_equipment = models.FileField(upload_to='equipment/instrumental/%Y%m%d', verbose_name='Foto del Equipo', null=True, blank=True, validators=[validator_image_upload])
+    manual_equipment = models.FileField(upload_to='equipment/instrumental/%Y%m%d', verbose_name='Manual de Operación', null=True, blank=True, validators=[validator_document_file])
     enable_equipment = models.BooleanField(default=True, verbose_name='Habilitado')
     frequency_calibration = models.FloatField(verbose_name='Frecuencia de Calibración (Meses)', default=12)
     frequency_maintenance = models.PositiveSmallIntegerField(verbose_name='Frecuencia de Mantenimiento (Meses)', default=12)
@@ -83,7 +84,8 @@ class MaterialInstrumental(BaseModel):
     date_disabled = models.DateField(verbose_name='Fecha de Inactivación', null=True, blank=True)
     responsible_user = models.ForeignKey(User, verbose_name='Responsable', on_delete=models.CASCADE)
     photo_instrumental = models.FileField(
-        upload_to='equipment/material/%Y%m%d', verbose_name='Foto del Material', null=True, blank=True)
+        upload_to='equipment/material/%Y%m%d', verbose_name='Foto del Material', null=True, blank=True,
+        validators=[validator_image_upload])
     enable_instrumental = models.BooleanField(default=True, verbose_name='Habilitado')
 
     def __str__(self):
@@ -124,7 +126,7 @@ class Maintenance(BaseModel):
     description_maintenance = models.TextField(verbose_name='Descripción del Mantenimiento')
     parts_change_maintenance = models.TextField(verbose_name='Partes o Piezas Reemplazadas')
     responsible_user = models.ForeignKey(User, verbose_name='Responsable', on_delete=models.CASCADE)
-    file_maintenance = models.FileField(upload_to='maintenance/%Y%m%d', verbose_name='Registro Físico de Mantenimiento', null=True, blank=True)
+    file_maintenance = models.FileField(upload_to='maintenance/%Y%m%d', verbose_name='Registro Físico de Mantenimiento', null=True, blank=True, validators=[validator_document_file])
     maintenance_next_completed = models.BooleanField(verbose_name='Próximo Mtto Completado', default=False)
 
     def __str__(self):
@@ -159,7 +161,7 @@ class Calibration(BaseModel):
     observation_calibration = models.TextField(verbose_name='Observaciones', default='No aplica')
     comply = models.BooleanField(verbose_name='Cumple')
     responsible_user = models.ForeignKey(User, verbose_name='Responsable', on_delete=models.CASCADE)
-    certificate_calibration = models.FileField(upload_to='calibration/%Y%m%d', verbose_name='Certificado de Calibración', null=True, blank=True)
+    certificate_calibration = models.FileField(upload_to='calibration/%Y%m%d', verbose_name='Certificado de Calibración', null=True, blank=True, validators=[validator_document_file])
     calibration_next_completed = models.BooleanField(verbose_name='Próxima Calibración completada', default=False)
 
     def __str__(self):
@@ -191,11 +193,11 @@ class Verification(BaseModel):
     date_verification_next = models.DateField(verbose_name='Próxima Verificación')
     verified_by = models.CharField(max_length=250, verbose_name='Verificado por')
     parameter_verified = models.CharField(max_length=250, verbose_name='Parametro', null=True, blank=True)
-    reference_pattern = models.FileField(upload_to='verification/reference_patterns/%Y%m%d', verbose_name='Patrón de Referencia', null=True, blank=True)
+    reference_pattern = models.FileField(upload_to='verification/reference_patterns/%Y%m%d', verbose_name='Patrón de Referencia', null=True, blank=True, validators=[validator_document_file])
     observation_verification = models.TextField(verbose_name='Observaciones', default='No aplica')
     comply = models.BooleanField(verbose_name='Cumple')
     responsible_user = models.ForeignKey(User, verbose_name='Responsable', on_delete=models.CASCADE)
-    report_verification = models.FileField(upload_to='verification/%Y%m%d', verbose_name='Reporte de Verificación', null=True, blank=True)
+    report_verification = models.FileField(upload_to='verification/%Y%m%d', verbose_name='Reporte de Verificación', null=True, blank=True, validators=[validator_document_file])
 
     def __str__(self):
         """Retorna la representación en texto de la verificación."""
@@ -226,7 +228,7 @@ class ReferencePattern(BaseModel):
     magnitude_pattern = models.FloatField(verbose_name='Magnitud', null=True, blank=True)
     unit_pattern = models.CharField(verbose_name='Unidad', max_length=50, null=True, blank=True)
     date_expire_calibration = models.DateField(verbose_name='Vence', null=True, blank=True)
-    certificate_calibration = models.FileField(verbose_name='Certificado de Calibración', upload_to='calibration_certificates_pattern/', null=True, blank=True)
+    certificate_calibration = models.FileField(verbose_name='Certificado de Calibración', upload_to='calibration_certificates_pattern/', null=True, blank=True, validators=[validator_document_file])
 
     def __str__(self):
         """Retorna la representación en texto del patrón de referencia."""

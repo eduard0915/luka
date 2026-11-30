@@ -9,10 +9,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, ListView, DetailView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.forms import ProductForm
 from core.product.models import Product, SamplePoint, AnalyticalMethodProduct, SpecificationProduct
 from core.analytical_method.models import AnalyticalMethodCalculate, AnalyticalMethodCalculateRelation, DependentCalculation
@@ -28,10 +27,9 @@ class ProductCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cre
     model = Product
     form_class = ProductForm
     template_name = 'product/create_product.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.add_product'
     url_redirect = reverse_lazy('product:list_product')
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Inicializa el objeto en None y procesa la petición sin CSRF."""
         self.object = None
@@ -74,17 +72,16 @@ class ProductCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cre
 
 
 # Edición de Productos
-class ProductUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ProductUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de un producto existente."""
 
     model = Product
     form_class = ProductForm
     template_name = 'product/create_product.html'
     success_url = reverse_lazy('product:list_product')
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.change_product'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto actual y procesa la petición sin CSRF."""
         self.object = self.get_object()
@@ -128,9 +125,8 @@ class ProductListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
 
     model = Product
     template_name = 'product/list_product.html'
-    permission_required = 'reagent.view_inventoryreagent'
+    permission_required = 'product.view_product'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la petición HTTP con protección CSRF desactivada."""
         return super().dispatch(request, *args, **kwargs)
@@ -142,7 +138,8 @@ class ProductListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
             action = request.POST['action']
             if action == 'searchdata':
                 data = []
-                for i in Product.objects.select_related('site', 'process').all().order_by('-date_creation'):
+                for i in Product.objects.select_related('site', 'process').filter(
+                        site=request.user.active_laboratory.site).order_by('-date_creation'):
                     data.append({
                         'id': i.id,
                         'code_product': i.code_product,
@@ -171,12 +168,12 @@ class ProductListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
 
 
 # Detalle de Producto
-class ProductDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class ProductDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de producto con puntos de muestreo, métodos, especificaciones y ecuaciones."""
 
     model = Product
     template_name = 'product/detail_product.html'
-    permission_required = 'equipment.add_equipmentinstrumental'
+    permission_required = 'product.view_product'
 
     def dispatch(self, request, *args, **kwargs):
         """Procesa la petición HTTP para mostrar el detalle del producto."""

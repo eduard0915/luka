@@ -9,7 +9,6 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DetailView
 
 from core.company.forms import SiteForm, SiteUpdateForm
@@ -26,9 +25,8 @@ class SiteCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Create
     model = Site
     form_class = SiteForm
     template_name = 'site/create_site.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.add_site'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la solicitud con la protección CSRF desactivada."""
         self.object = None
@@ -82,9 +80,8 @@ class SiteUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Update
     model = Site
     form_class = SiteUpdateForm
     template_name = 'site/create_site.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.change_site'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la solicitud con la protección CSRF desactivada y obtiene el objeto."""
         self.object = self.get_object()
@@ -132,7 +129,7 @@ class SiteDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Detail
     """
     model = Site
     template_name = 'site/detail_site.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.view_site'
 
     def dispatch(self, request, *args, **kwargs):
         """Delega el despacho a la clase padre."""

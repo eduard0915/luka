@@ -3,15 +3,35 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse, HttpResponse
-from django.utils.decorators import method_decorator
+from django.shortcuts import get_object_or_404
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
 from core.mixins import ValidatePermissionRequiredMixin
 from core.user.forms import TrainingForm, TrainingUpdateForm, TrainingCreateForm
 from core.user.models import Training, User
-from core.utils import redirect_to_file
+from core.utils import is_administrator, redirect_to_file
+
+
+def can_manage_other_users(user):
+    """Indica si el usuario puede administrar capacitaciones de terceros."""
+    return is_administrator(user) or user.has_perm('user.change_user')
+
+
+def training_queryset_for(user):
+    """Limita las capacitaciones al propio usuario salvo rol administrativo."""
+    queryset = Training.objects.select_related('user')
+    if can_manage_other_users(user):
+        return queryset
+    return queryset.filter(user=user)
+
+
+def user_queryset_for(user):
+    """Limita los usuarios destino al propio usuario salvo rol administrativo."""
+    queryset = User.objects.all()
+    if can_manage_other_users(user):
+        return queryset
+    return queryset.filter(pk=user.pk)
 
 
 # Registro de capacitación
@@ -20,12 +40,14 @@ class TrainingCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cr
     model = Training
     form_class = TrainingForm
     template_name = 'training/create_training.html'
-    permission_required = 'user.view_user'
+    permission_required = 'user.add_training'
 
-    @method_decorator(csrf_exempt)
-    def dispatch(self, request, *args, **kwargs):
-        """Deshabilita la protección CSRF para esta vista."""
-        return super().dispatch(request, *args, **kwargs)
+    def get_target_user(self):
+        """Retorna el usuario destino validando el alcance del solicitante."""
+        return get_object_or_404(
+            user_queryset_for(self.request.user),
+            slug=self.kwargs.get('pk'),
+        )
 
     def post(self, request, *args, **kwargs):
         """Procesa el envío del formulario para registrar una nueva capacitación."""
@@ -35,9 +57,14 @@ class TrainingCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cr
             if action == 'add':
                 form = self.get_form()
                 if form.is_valid():
-                    form.save()
-                    messages.success(request, f'Capacitación Registrada Satisfactoriamente!')
+                    result = form.save()
+                    if isinstance(result, dict) and result.get('error'):
+                        data['error'] = result['error']
+                    else:
+                        messages.success(request, 'Capacitación Registrada Satisfactoriamente!')
+                        data['success'] = True
                 else:
+                    data['error'] = str(form.errors)
                     messages.error(request, form.errors)
             else:
                 data['error'] = 'No ha ingresado datos en los campos'
@@ -48,8 +75,7 @@ class TrainingCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cr
     def get_form_kwargs(self):
         """Inyecta el usuario al que se asociará la capacitación en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        user = User.objects.get(slug=self.kwargs.get('pk'))
-        kwargs.update({'user': user})
+        kwargs.update({'user': self.get_target_user()})
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -66,12 +92,14 @@ class TrainingCreateUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMix
     model = Training
     form_class = TrainingCreateForm
     template_name = 'training/create_training.html'
-    permission_required = 'user.view_user'
+    permission_required = 'user.add_training'
 
-    @method_decorator(csrf_exempt)
-    def dispatch(self, request, *args, **kwargs):
-        """Deshabilita la protección CSRF para esta vista."""
-        return super().dispatch(request, *args, **kwargs)
+    def get_training(self):
+        """Retorna la capacitación original validando el alcance del solicitante."""
+        return get_object_or_404(
+            training_queryset_for(self.request.user),
+            pk=self.kwargs.get('pk'),
+        )
 
     def post(self, request, *args, **kwargs):
         """Procesa el envío del formulario para registrar una actualización de capacitación."""
@@ -81,9 +109,14 @@ class TrainingCreateUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMix
             if action == 'add':
                 form = self.get_form()
                 if form.is_valid():
-                    form.save()
-                    messages.success(request, f'Capacitación Registrada Satisfactoriamente!')
+                    result = form.save()
+                    if isinstance(result, dict) and result.get('error'):
+                        data['error'] = result['error']
+                    else:
+                        messages.success(request, 'Capacitación Registrada Satisfactoriamente!')
+                        data['success'] = True
                 else:
+                    data['error'] = str(form.errors)
                     messages.error(request, form.errors)
             else:
                 data['error'] = 'No ha ingresado datos en los campos'
@@ -94,17 +127,15 @@ class TrainingCreateUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMix
     def get_form_kwargs(self):
         """Inyecta la capacitación original en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        training = Training.objects.get(pk=self.kwargs.get('pk'))
-        kwargs.update({'training': training})
+        kwargs.update({'training': self.get_training()})
         return kwargs
 
     def get_context_data(self, **kwargs):
         """Agrega el contexto necesario para la plantilla de actualización de capacitación."""
         context = super().get_context_data(**kwargs)
-        training = Training.objects.get(pk=self.kwargs.get('pk'))
         context['action'] = 'add'
         context['entity'] = 'Registro de Actualización de Capacitación'
-        context['info_form'] = str(training)
+        context['info_form'] = str(self.get_training())
         return context
 
 
@@ -114,13 +145,11 @@ class TrainingUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Up
     model = Training
     form_class = TrainingUpdateForm
     template_name = 'training/create_training.html'
-    permission_required = 'user.view_user'
+    permission_required = 'user.change_training'
 
-    @method_decorator(csrf_exempt)
-    def dispatch(self, request, *args, **kwargs):
-        """Obtiene el objeto de capacitación antes de procesar la solicitud."""
-        self.object = self.get_object()
-        return super().dispatch(request, *args, **kwargs)
+    def get_queryset(self):
+        """Restringe la edición según el alcance del solicitante."""
+        return training_queryset_for(self.request.user)
 
     def post(self, request, *args, **kwargs):
         """Procesa el envío del formulario para editar una capacitación existente."""
@@ -130,9 +159,14 @@ class TrainingUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Up
             if action == 'edit':
                 form = self.get_form()
                 if form.is_valid():
-                    form.save()
-                    messages.success(request, f'Capacitación editada satisfactoriamente!')
+                    result = form.save()
+                    if isinstance(result, dict) and result.get('error'):
+                        data['error'] = result['error']
+                    else:
+                        messages.success(request, 'Capacitación editada satisfactoriamente!')
+                        data['success'] = True
                 else:
+                    data['error'] = str(form.errors)
                     messages.error(request, form.errors)
             else:
                 data['error'] = 'No ha ingresado datos en los campos'
@@ -151,10 +185,9 @@ class TrainingUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Up
 # Descarga de soporte de capacitación
 class TrainingDownloadView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para descargar el soporte de una capacitación."""
-    permission_required = 'user.view_user'
+    permission_required = 'user.view_training'
 
-    @staticmethod
-    def get(request):
+    def get(self, request):
         """Redirige al soporte de la capacitación alojado en el storage."""
         docid = request.GET.get('id')
         doctype = request.GET.get('type')
@@ -162,10 +195,7 @@ class TrainingDownloadView(LoginRequiredMixin, ValidatePermissionRequiredMixin, 
             return HttpResponse('La solicitud es incorrecta, faltan parámetros', status=400)
         if doctype != 'support_training':
             return HttpResponse('El documento solicitado no existe para el tipo de archivo', status=404)
-        try:
-            document = Training.objects.get(id=docid)
-        except Training.DoesNotExist:
-            return HttpResponse('El documento solicitado no existe', status=404)
+        document = get_object_or_404(training_queryset_for(request.user), id=docid)
         return redirect_to_file(document.support_training)
 
 
@@ -174,7 +204,11 @@ class TrainingDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, De
     """Vista para eliminar un registro de capacitación."""
     model = Training
     template_name = 'training/delete_training.html'
-    permission_required = 'user.view_user'
+    permission_required = 'user.delete_training'
+
+    def get_queryset(self):
+        """Restringe la eliminación según el alcance del solicitante."""
+        return training_queryset_for(self.request.user)
 
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto de capacitación antes de procesar la solicitud de eliminación."""
@@ -187,6 +221,7 @@ class TrainingDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, De
         try:
             self.object.delete()
             messages.success(request, 'Registro de Capacitación Eliminado Satisfactoriamente!')
+            data['success'] = True
         except Exception as e:
             data['error'] = str(e)
         return JsonResponse(data)
@@ -194,8 +229,7 @@ class TrainingDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, De
     def get_context_data(self, **kwargs):
         """Agrega el contexto necesario para la plantilla de confirmación de eliminación."""
         context = super().get_context_data(**kwargs)
-        t = Training.objects.get(pk=self.kwargs.get('pk'))
         context['entity'] = 'Eliminar de Registro'
         context['delete'] = 'Está seguro de eliminar capacitación?'
-        context['info_delete'] = f'{t.description_training}?'
+        context['info_delete'] = f'{self.object.description_training}?'
         return context

@@ -88,32 +88,28 @@ $(document).ready(function() {
     function updateQuantityStockLabel(umb) {
         if ($quantityStockLabel.length) {
             const $asterisk = $quantityStockLabel.find('.text-danger, .required');
-            const asteriskHtml = $asterisk.length ? $asterisk[0].outerHTML : '';
-            $quantityStockLabel.html(`Cantidad (${umb})${asteriskHtml}`);
+            $quantityStockLabel.text(`Cantidad (${umb})`).append($asterisk);
         }
     }
 
     function resetQuantityStockLabel() {
         if ($quantityStockLabel.length) {
             const $asterisk = $quantityStockLabel.find('.text-danger, .required');
-            const asteriskHtml = $asterisk.length ? $asterisk[0].outerHTML : '';
-            $quantityStockLabel.html(`Cantidad${asteriskHtml}`);
+            $quantityStockLabel.text('Cantidad').append($asterisk);
         }
     }
 
     function updatePurityLabel(purityUnit) {
         if ($purityLabel.length) {
             const $asterisk = $purityLabel.find('.text-danger, .required');
-            const asteriskHtml = $asterisk.length ? $asterisk[0].outerHTML : '';
-            $purityLabel.html(`Pureza (${purityUnit})${asteriskHtml}`);
+            $purityLabel.text(`Pureza (${purityUnit})`).append($asterisk);
         }
     }
 
     function resetPurityLabel() {
         if ($purityLabel.length) {
             const $asterisk = $purityLabel.find('.text-danger, .required');
-            const asteriskHtml = $asterisk.length ? $asterisk[0].outerHTML : '';
-            $purityLabel.html(`Pureza${asteriskHtml}`);
+            $purityLabel.text('Pureza').append($asterisk);
         }
     }
 

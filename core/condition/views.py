@@ -9,23 +9,23 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
 from django.urls import reverse_lazy, reverse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import ListView, CreateView, UpdateView, View, DetailView
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from datetime import datetime, timedelta
 from django.utils import timezone
-from django.utils.safestring import mark_safe
+from django.utils.html import format_html
 from core.condition.forms import ConditionForm, ConditionRegisterForm, ConditionRegisterActionsForm
 from core.condition.models import Condition, ConditionRegister
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
+from core.utils import excel_safe
 
 
-class ConditionVariableAPI(LoginRequiredMixin, View):
+class ConditionVariableAPI(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """API que retorna los datos de una condición (variable, límites) vía POST."""
+    permission_required = 'condition.view_condition'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -38,7 +38,8 @@ class ConditionVariableAPI(LoginRequiredMixin, View):
             if action == 'get_variable':
                 condition_id = request.POST.get('id')
                 if condition_id:
-                    condition = Condition.objects.get(pk=condition_id)
+                    condition = Condition.objects.get(
+                        pk=condition_id, laboratory=request.user.active_laboratory)
                     data['variable'] = condition.variable
                     data['upper_limit'] = condition.upper_limit
                     data['lower_limit'] = condition.lower_limit
@@ -58,7 +59,6 @@ class ConditionListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Lis
     template_name = 'condition/list_condition.html'
     permission_required = 'condition.view_condition'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -70,7 +70,8 @@ class ConditionListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Lis
             action = request.POST['action']
             if action == 'searchdata':
                 data = []
-                for i in Condition.objects.select_related('laboratory').all():
+                for i in Condition.objects.select_related('laboratory').filter(
+                        laboratory=request.user.active_laboratory):
                     data.append({
                         'id': i.id,
                         'laboratory': i.laboratory.laboratory_name if i.laboratory else 'N/A',
@@ -83,8 +84,10 @@ class ConditionListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Lis
             elif action == 'search_graph':
                 data = []
                 condition_id = request.POST['id']
-                condition = Condition.objects.get(pk=condition_id)
-                registers = ConditionRegister.objects.filter(condition_id=condition_id).order_by('-registration_date')[:20]
+                condition = Condition.objects.get(
+                    pk=condition_id, laboratory=request.user.active_laboratory)
+                registers = ConditionRegister.objects.filter(
+                    condition=condition).order_by('-registration_date')[:20]
                 for i in reversed(registers):
                     data.append({
                         'date': timezone.localtime(i.registration_date).strftime('%Y-%m-%d %H:%M'),
@@ -117,7 +120,6 @@ class ConditionCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, C
     template_name = 'condition/create_condition.html'
     permission_required = 'condition.add_condition'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -163,7 +165,7 @@ class ConditionCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, C
         return context
 
 
-class ConditionUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ConditionUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una condición ambiental existente."""
 
     model = Condition
@@ -171,7 +173,6 @@ class ConditionUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, U
     template_name = 'condition/create_condition.html'
     permission_required = 'condition.change_condition'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto y despacha la solicitud exenta de CSRF."""
         self.object = self.get_object()
@@ -225,7 +226,6 @@ class ConditionRegisterListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     template_name = 'condition/list_condition_register.html'
     permission_required = 'condition.view_conditionregister'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -240,6 +240,8 @@ class ConditionRegisterListView(LoginRequiredMixin, ValidatePermissionRequiredMi
                     'condition',
                     'registered_by',
                     'actions_registered_by'
+                ).filter(
+                    condition__laboratory=request.user.active_laboratory
                 ).values(
                     'id',
                     'registration_date',
@@ -291,7 +293,8 @@ class ConditionRegisterExportExcelView(LoginRequiredMixin, ValidatePermissionReq
         try:
             three_years_ago = timezone.localtime() - timedelta(days=3 * 365)
             registers = ConditionRegister.objects.filter(
-                registration_date__gte=three_years_ago
+                registration_date__gte=three_years_ago,
+                condition__laboratory=request.user.active_laboratory,
             ).select_related('condition', 'registered_by', 'actions_registered_by').order_by('-registration_date')
 
             wb = Workbook()
@@ -338,7 +341,7 @@ class ConditionRegisterExportExcelView(LoginRequiredMixin, ValidatePermissionReq
 
                 for col_num, value in enumerate(data, 1):
                     cell = ws.cell(row=row_num, column=col_num)
-                    cell.value = value
+                    cell.value = excel_safe(value)
                     cell.alignment = alignment
                     cell.border = border
 
@@ -363,7 +366,6 @@ class ConditionRegisterCreateView(LoginRequiredMixin, ValidatePermissionRequired
     template_name = 'condition/create_condition_register.html'
     permission_required = 'condition.add_conditionregister'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -409,7 +411,7 @@ class ConditionRegisterCreateView(LoginRequiredMixin, ValidatePermissionRequired
         return context
 
 
-class ConditionRegisterUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ConditionRegisterUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar un registro de condición ambiental."""
 
     model = ConditionRegister
@@ -417,7 +419,6 @@ class ConditionRegisterUpdateView(LoginRequiredMixin, ValidatePermissionRequired
     template_name = 'condition/create_condition_register.html'
     permission_required = 'condition.change_conditionregister'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto y despacha la solicitud exenta de CSRF."""
         self.object = self.get_object()
@@ -464,7 +465,7 @@ class ConditionRegisterUpdateView(LoginRequiredMixin, ValidatePermissionRequired
         return context
 
 
-class ConditionRegisterActionsUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ConditionRegisterActionsUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para registrar acciones o correcciones sobre un registro fuera de rango."""
 
     model = ConditionRegister
@@ -473,7 +474,6 @@ class ConditionRegisterActionsUpdateView(LoginRequiredMixin, ValidatePermissionR
     permission_required = 'condition.change_conditionregister'
     queryset = ConditionRegister.objects.select_related('condition')
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto y despacha la solicitud exenta de CSRF."""
         self.object = self.get_object()
@@ -515,16 +515,20 @@ class ConditionRegisterActionsUpdateView(LoginRequiredMixin, ValidatePermissionR
         upper_limit = self.object.condition.upper_limit
         lower_limit = self.object.condition.lower_limit
         
-        info_text = f"Condición: {self.object.condition} | Dato: {registered_data}"
         if registered_data > upper_limit or registered_data < lower_limit:
-            info_text = mark_safe(f"Condición: {self.object.condition} | <span style='color: red;'>Dato: {registered_data} (Fuera de rango)</span>")
-            
+            info_text = format_html(
+                "Condición: {} | <span style='color: red;'>Dato: {} (Fuera de rango)</span>",
+                self.object.condition, registered_data,
+            )
+        else:
+            info_text = f"Condición: {self.object.condition} | Dato: {registered_data}"
+
         context['info_form'] = info_text
         context['action'] = 'edit'
         return context
 
 
-class ConditionRegisterDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class ConditionRegisterDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de un registro de condición, mostrando las acciones registradas."""
 
     model = ConditionRegister

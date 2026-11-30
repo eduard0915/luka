@@ -1,15 +1,15 @@
 """Vistas para la gestión de grupos de muestreo."""
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView, UpdateView, ListView, DetailView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.models import Product, SamplePoint
 from core.sampling.forms import SamplingGroupForm, SamplingGroupFullForm
 from core.sampling.models import SamplingGroup
@@ -22,17 +22,16 @@ class SamplingGroupListCreateView(LoginRequiredMixin, ValidatePermissionRequired
     form_class = SamplingGroupFullForm
     template_name = 'group_sampling/create_group_sampling_list.html'
     success_url = reverse_lazy('sampling:list_sampling_group')
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.add_samplinggroup'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = None
         self.product = None
         if 'pk' in kwargs:
             try:
-                self.product = Product.objects.get(pk=kwargs['pk'])
+                self.product = Product.objects.get(pk=kwargs['pk'], site=self.request.user.active_laboratory.site)
             except Product.DoesNotExist:
                 pass
         return super().dispatch(request, *args, **kwargs)
@@ -88,17 +87,16 @@ class SamplingGroupCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixi
     form_class = SamplingGroupForm
     template_name = 'group_sampling/create_group_sampling.html'
     success_url = reverse_lazy('sampling:list_sampling_group')
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.add_samplinggroup'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = None
         self.product = None
         if 'pk' in kwargs:
             try:
-                self.product = Product.objects.get(pk=kwargs['pk'])
+                self.product = Product.objects.get(pk=kwargs['pk'], site=self.request.user.active_laboratory.site)
             except Product.DoesNotExist:
                 pass
         return super().dispatch(request, *args, **kwargs)
@@ -148,16 +146,15 @@ class SamplingGroupCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         return context
 
 
-class SamplingGroupUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingGroupUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de grupos de muestreo."""
     model = SamplingGroup
     form_class = SamplingGroupForm
     template_name = 'group_sampling/create_group_sampling.html'
     success_url = reverse_lazy('sampling:list_sampling_group')
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.change_samplinggroup'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -195,16 +192,15 @@ class SamplingGroupUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         return context
 
 
-class SamplingGroupListUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplingGroupListUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de grupos de muestreo."""
     model = SamplingGroup
     form_class = SamplingGroupForm
     template_name = 'create_two.html'
     success_url = reverse_lazy('sampling:list_sampling_group')
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.change_samplinggroup'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         self.object = self.get_object()
@@ -243,12 +239,11 @@ class SamplingGroupListUpdateView(LoginRequiredMixin, ValidatePermissionRequired
 
 
 # Eliminar Grupo de muestreo
-class SamplingGroupDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class SamplingGroupDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     model = SamplingGroup
     template_name = 'delete_modal.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.delete_samplinggroup'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         self.object = self.get_object()
         return super().dispatch(request, *args, **kwargs)
@@ -271,11 +266,16 @@ class SamplingGroupDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixi
         return context
 
 
+@login_required
 @require_http_methods(["GET"])
 def get_sampling_point(request, pk):
-    """API endpoint para obtener los datos de un punto de muestreo."""
+    """API endpoint para obtener un punto de muestreo de la planta activa."""
+    laboratory = getattr(request.user, 'active_laboratory', None)
+    if laboratory is None:
+        return JsonResponse({'error': 'Punto de muestreo no encontrado'}, status=404)
     try:
-        sampling_point = SamplePoint.objects.get(pk=pk)
+        sampling_point = SamplePoint.objects.get(
+            pk=pk, product__site=laboratory.site)
         data = {
             'id': str(sampling_point.id),
             'sample_frequency': sampling_point.sample_frequency,
@@ -286,16 +286,15 @@ def get_sampling_point(request, pk):
     except SamplePoint.DoesNotExist:
         return JsonResponse({'error': 'Punto de muestreo no encontrado'}, status=404)
     except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+        return JsonResponse({'error': 'No fue posible obtener el punto de muestreo'}, status=500)
 
 
 class SamplingGroupListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListView):
     """Vista para el listado de grupos de muestreo."""
     model = SamplingGroup
     template_name = 'group_sampling/list_group_sampling.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinggroup'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -307,7 +306,10 @@ class SamplingGroupListView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
             action = request.POST['action']
             if action == 'searchdata':
                 data = []
-                groups = SamplingGroup.objects.select_related('sampling_point').filter(enable_sampling_group=True).order_by('sampling_point__sequence')
+                groups = SamplingGroup.objects.select_related('sampling_point').filter(
+                    enable_sampling_group=True,
+                    sampling_point__product__site=request.user.active_laboratory.site,
+                ).order_by('sampling_point__sequence')
                 for group in groups:
                     item = {
                         'id': group.id,
@@ -335,11 +337,11 @@ class SamplingGroupListView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class SamplingGroupDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class SamplingGroupDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para el detalle de un grupo de muestreo."""
     model = SamplingGroup
     template_name = 'group_sampling/detail_group_sampling.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinggroup'
 
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud de detalle del grupo."""

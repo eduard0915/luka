@@ -5,11 +5,14 @@ archivos estáticos, medios, correo electrónico, sesiones,
 almacenamiento S3 y demás parámetros del entorno.
 """
 
+import hashlib
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 
 from django.contrib.messages import constants as message_constants
 
@@ -23,9 +26,33 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = config('SECRET_KEY')
 
-DEBUG = config('DEBUG')
+# decouple devuelve strings: sin cast=bool, "False" sería truthy.
+DEBUG = config('DEBUG', default=False, cast=bool)
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.run.app', '.padlims.cloud']
+
+def _csv_setting(name, default):
+    """Convierte una variable separada por comas en una lista no vacía."""
+    raw = config(name, default=default)
+    items = [item.strip().rstrip('/') for item in raw.split(',') if item.strip()]
+    if items:
+        return items
+    return [item.strip().rstrip('/') for item in default.split(',') if item.strip()]
+
+
+# En producción defina ALLOWED_HOSTS con los dominios exactos del servicio.
+ALLOWED_HOSTS = _csv_setting(
+    'ALLOWED_HOSTS',
+    '127.0.0.1,localhost,.run.app,.padlims.cloud',
+)
+
+# Bloquea el arranque en producción si aún se usa la SECRET_KEY que quedó
+# expuesta en el historial de Git. En desarrollo se permite para no romper
+# entornos locales, pero debe rotarse igualmente.
+_LEAKED_SECRET_SHA256 = 'f16a75d0beaa566610e7f472450d972936fbb1d492a04f991b50ba77b145e756'
+if hashlib.sha256(SECRET_KEY.encode()).hexdigest() == _LEAKED_SECRET_SHA256:
+    raise ImproperlyConfigured(
+        'SECRET_KEY comprometida: genere una nueva antes de desplegar en producción.'
+    )
 
 # Application definition
 INSTALLED_APPS = [
@@ -61,6 +88,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -68,6 +96,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'crum.CurrentRequestUserMiddleware',
+    'core.middleware.ActiveLaboratoryMiddleware',
 ]
 
 ROOT_URLCONF = 'luka.urls'
@@ -154,7 +183,7 @@ LOGOUT_REDIRECT_URL = '/login/'
 LOGIN_URL = '/login/'
 
 # Base URL (dominio) para construir enlaces absolutos en correos
-SITE_URL = config('SITE_URL', default='http://localhost:8000')
+SITE_URL = config('SITE_URL', default='http://localhost:8000') or 'http://localhost:8000'
 
 # Email configuration
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
@@ -185,13 +214,14 @@ MESSAGE_TAGS = {
 TIME_PASSWORD_EXPIRE = 90
 
 # access with url from cloud run service
-CSRF_TRUSTED_ORIGINS = [
-    'http://127.0.0.1:8000/',
-    'http://localhost:8000/',
-    'https://*.run.app',
-    'https://*.padlims.cloud',
-]
+# En producción defina CSRF_TRUSTED_ORIGINS con los orígenes exactos del servicio.
+CSRF_TRUSTED_ORIGINS = _csv_setting(
+    'CSRF_TRUSTED_ORIGINS',
+    'http://127.0.0.1:8000,http://localhost:8000,https://*.run.app,https://*.padlims.cloud',
+)
 
+# CORS no está habilitado (no hay paquete corsheaders). Se conserva la variable
+# solo por compatibilidad de despliegue.
 CORS_ORIGIN_WHITELIST = [
     'http://localhost:8000',
     'http://*.padlims.cloud',
@@ -213,10 +243,31 @@ AWS_DEFAULT_ACL = None
 # Configuración de sesiones
 SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_AGE = 1209600  # 2 semanas en segundos
-SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=not DEBUG, cast=bool)
 SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+
+# Seguridad HTTPS / proxies
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Se activa explícitamente en el entorno de producción (ver docker-compose.dokploy.yml).
+TESTING = 'test' in sys.argv
+SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=not DEBUG and not TESTING, cast=bool)
+CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=not DEBUG, cast=bool)
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=0 if (DEBUG or TESTING) else 3600, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
+    'SECURE_HSTS_INCLUDE_SUBDOMAINS', default=not DEBUG and not TESTING, cast=bool)
+SECURE_HSTS_PRELOAD = config(
+    'SECURE_HSTS_PRELOAD', default=not DEBUG and not TESTING, cast=bool)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+
+# Vigencia del enlace de restablecimiento de contraseña (1 hora).
+PASSWORD_RESET_TIMEOUT = config('PASSWORD_RESET_TIMEOUT', default=3600, cast=int)
 
 LOGGING = {
     'version': 1,

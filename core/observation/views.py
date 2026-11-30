@@ -7,13 +7,14 @@ a procesos de muestreo.
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, scope_queryset_by_laboratory
 from core.observation.forms import ObservationForm
 from core.observation.models import Observation
+from core.sampling.models import SamplingProcess
 from core.utils import format_form_errors
 
 
@@ -23,9 +24,8 @@ class ObservationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     model = Observation
     form_class = ObservationForm
     template_name = 'create_observation.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'observation.add_observation'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -39,7 +39,11 @@ class ObservationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
                 form = self.get_form()
                 if form.is_valid():
                     instance = form.save(commit=False)
-                    instance.sampling_process_id = self.kwargs['pk']
+                    instance.sampling_process = get_object_or_404(
+                        scope_queryset_by_laboratory(
+                            SamplingProcess.objects.all(), request.user.active_laboratory),
+                        pk=self.kwargs['pk'],
+                    )
                     instance.save()
                     messages.success(request, f'Observación registrada satisfactoriamente!')
                 else:
@@ -59,15 +63,14 @@ class ObservationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class ObservationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ObservationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una observación existente."""
 
     model = Observation
     form_class = ObservationForm
     template_name = 'create_observation.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'observation.change_observation'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto y despacha la solicitud exenta de CSRF."""
         self.object = self.get_object()

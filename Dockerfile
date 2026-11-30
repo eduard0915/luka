@@ -1,15 +1,9 @@
 FROM python:3.12-slim-bookworm
 
-# Get ARGS
-ARG SECRET_KEY
-ARG DATABASE_URL
-ARG MEDIA_URL
-
-# Set env vars
-ENV SECRET_KEY=$SECRET_KEY \
-    DATABASE_URL=$DATABASE_URL \
-    MEDIA_URL=$MEDIA_URL \
-    DEBIAN_FRONTEND=noninteractive
+# Los secretos se inyectan en runtime, nunca como build args.
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 # Set work directory
 WORKDIR /app
@@ -50,17 +44,24 @@ RUN pip install --upgrade pip setuptools wheel
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Supercronic: cron para contenedores (scheduler de muestreos automáticos)
+# Supercronic: cron para contenedores (scheduler de muestreos automáticos).
+# Se verifica el checksum para evitar ejecutar un binario alterado.
 ADD https://github.com/aptible/supercronic/releases/download/v0.2.33/supercronic-linux-amd64 /usr/local/bin/supercronic
-RUN chmod +x /usr/local/bin/supercronic
+RUN echo "feefa310da569c81b99e1027b86b27b51e6ee9ab647747b49099645120cfc671  /usr/local/bin/supercronic" \
+    | sha256sum -c - \
+    && chmod +x /usr/local/bin/supercronic
 
 # Copy application code
 COPY . .
 
-# Collect static files (mejor que migrate en build time)
-RUN python3 manage.py collectstatic --noinput || true
+# Ejecutar como usuario sin privilegios
+RUN useradd --create-home --shell /bin/bash appuser \
+    && mkdir -p /app/staticfiles \
+    && chown -R appuser:appuser /app
+USER appuser
 
-# Run the web service on container startup
-CMD python manage.py migrate && \
+# Migraciones, estáticos y servidor web en runtime (los secretos ya están disponibles)
+CMD python manage.py collectstatic --noinput && \
+    python manage.py migrate && \
     gunicorn luka.wsgi:application --bind 0.0.0.0:8000 \
     --workers 1 --threads 8 --worker-class gthread

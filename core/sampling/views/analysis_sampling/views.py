@@ -6,24 +6,24 @@ from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DetailView, DeleteView, ListView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, scope_queryset_by_laboratory
 from core.product.models import SpecificationProduct
 from core.sampling.forms import *
 from core.sampling.models import *
-from core.analytical_method.models import AnalyticalMethodCalculateRelation
+from core.analytical_method.models import AnalyticalMethod, AnalyticalMethodCalculateRelation
 from core.analytical_method.services import (
     _build_gravimetry_equation, build_gravimetry_data, build_spectrophotometry_data,
 )
 from core.equipment.models import EquipmentUsageLog
 from core.solution.models import Solution, TransactionSolution
 from core.reagent.models import InventoryReagent, TransactionReagent
+from core.user.models import User
 from core.utils import round_sig_figs
 
 
-class SamplingAnalysisDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class SamplingAnalysisDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para el detalle del análisis de una muestra."""
     model = SamplingAnalysis
     template_name = 'analysis_sampling/detail_sampling_analysis.html'
@@ -353,7 +353,6 @@ class SamplingAnalysisProcessingCreateView(LoginRequiredMixin, ValidatePermissio
     template_name = 'analysis_sampling/create_sampling_analysis_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -379,7 +378,7 @@ class SamplingAnalysisProcessingCreateView(LoginRequiredMixin, ValidatePermissio
     def get_form_kwargs(self):
         """Agrega el análisis a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'analysis': analysis})
         return kwargs
 
@@ -398,7 +397,6 @@ class SamplingAnalysisProcessingGravimetryCreateView(LoginRequiredMixin, Validat
     template_name = 'analysis_sampling/create_sampling_analysis_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -424,7 +422,7 @@ class SamplingAnalysisProcessingGravimetryCreateView(LoginRequiredMixin, Validat
     def get_form_kwargs(self):
         """Agrega el análisis a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'analysis': analysis})
         return kwargs
 
@@ -443,7 +441,6 @@ class SamplingAnalysisProcessingSpectrophotometryCreateView(LoginRequiredMixin, 
     template_name = 'analysis_sampling/create_sampling_analysis_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -469,7 +466,7 @@ class SamplingAnalysisProcessingSpectrophotometryCreateView(LoginRequiredMixin, 
     def get_form_kwargs(self):
         """Agrega el análisis a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'analysis': analysis})
         return kwargs
 
@@ -488,7 +485,6 @@ class SamplingAnalysisProcessingDirectCreateView(LoginRequiredMixin, ValidatePer
     template_name = 'modal_one.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -514,14 +510,14 @@ class SamplingAnalysisProcessingDirectCreateView(LoginRequiredMixin, ValidatePer
     def get_form_kwargs(self):
         """Agrega el análisis a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'analysis': analysis})
         return kwargs
 
     def get_context_data(self, **kwargs):
         """Agrega la entidad con la descripción del método al contexto."""
         context = super().get_context_data(**kwargs)
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         context['action'] = 'add'
         context['entity'] = 'Registro de ' + str(analysis.analytical_method.description_analytical_method)
         return context
@@ -534,7 +530,6 @@ class SamplingAnalysisProcessingRelationCreateView(LoginRequiredMixin, ValidateP
     template_name = 'analysis_sampling/create_sampling_analysis_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -561,7 +556,7 @@ class SamplingAnalysisProcessingRelationCreateView(LoginRequiredMixin, ValidateP
         """Agrega el análisis, muestreo y relación de cálculo a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
 
-        sampling = SamplingProcess.objects.get(pk=self.kwargs.get('pk'))
+        sampling = scope_queryset_by_laboratory(SamplingProcess.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
 
         product = None
 
@@ -603,7 +598,7 @@ class SamplingAnalysisProcessingRelationCreateView(LoginRequiredMixin, ValidateP
         """Precarga los valores de numerador y denominador según las relaciones de cálculo."""
         form = super().get_form(form_class)
         analysis_qs = SamplingAnalysis.objects.select_related('sampling_process').filter(sampling_process=self.kwargs.get('pk'))
-        sampling = SamplingProcess.objects.get(pk=self.kwargs.get('pk'))
+        sampling = scope_queryset_by_laboratory(SamplingProcess.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
 
         product = None
         if sampling.point_sampling:
@@ -693,7 +688,7 @@ class SamplingAnalysisProcessingRelationCreateView(LoginRequiredMixin, ValidateP
         context = super().get_context_data(**kwargs)
         context['action'] = 'add'
 
-        sampling = SamplingProcess.objects.get(pk=self.kwargs.get('pk'))
+        sampling = scope_queryset_by_laboratory(SamplingProcess.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
 
         product = None
         if sampling.point_sampling:
@@ -714,7 +709,7 @@ class SamplingAnalysisProcessingRelationCreateView(LoginRequiredMixin, ValidateP
         return context
 
 
-class SamplingAnalysisProcessingRelationDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class SamplingAnalysisProcessingRelationDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar un cálculo de variables relacionadas."""
     model = SamplingAnalysisProcessingRelation
     template_name = 'analysis_sampling/delete_analysis.html'
@@ -752,7 +747,6 @@ class MillimoleReactedCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'analysis_sampling/create_sampling_analysis_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -778,7 +772,7 @@ class MillimoleReactedCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     def get_form_kwargs(self):
         """Agrega el análisis a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        analysis = SamplingAnalysis.objects.get(pk=self.kwargs.get('pk'))
+        analysis = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'analysis': analysis})
         return kwargs
 
@@ -790,7 +784,7 @@ class MillimoleReactedCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class MillimoleReactedDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class MillimoleReactedDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar un registro de milimoles que reaccionaron."""
     model = MillimoleReacted
     template_name = 'analysis_sampling/delete_analysis.html'
@@ -826,7 +820,6 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
     template_name = 'analysis_sampling/list_analysis.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -848,7 +841,7 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                     data.append(i.toJSON())
             elif action == 'delete':
                 pk = request.POST.get('id')
-                obj = SamplingAnalysis.objects.get(pk=pk)
+                obj = scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), self.request.user.active_laboratory).get(pk=pk)
                 obj.delete()
             else:
                 data['error'] = 'Ha ocurrido un error'
@@ -903,7 +896,7 @@ class SamplingAnalysisCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
     def get_form_kwargs(self):
         """Agrega el proceso de muestreo a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        sampling_process = SamplingProcess.objects.get(pk=self.kwargs.get('pk'))
+        sampling_process = scope_queryset_by_laboratory(SamplingProcess.objects.all(), self.request.user.active_laboratory).get(pk=self.kwargs.get('pk'))
         kwargs.update({'sampling_process': sampling_process})
         return kwargs
 
@@ -915,7 +908,7 @@ class SamplingAnalysisCreateView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class SamplingAnalysisDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class SamplingAnalysisDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar un análisis de muestra."""
     model = SamplingAnalysis
     template_name = 'analysis_sampling/delete_analysis.html'
@@ -950,10 +943,53 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
     template_name = 'analysis_sampling/list_processing.html'
     permission_required = 'sampling.change_samplingprocess'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        """Retorna los procesamientos del sitio del laboratorio activo."""
+        qs = SamplingAnalysisProcessing.objects.select_related(
+            'sample_analysis',
+            'sample_analysis__sampling_process',
+            'sample_analysis__analytical_method',
+            'analyzed_by',
+            'analytical_method_calculate',
+            'analytical_method_calculate_relation'
+        )
+        if self.request.user.active_laboratory:
+            return qs.filter(
+                Q(sample_analysis__sampling_process__group_sampling__sampling_point__product__site=self.request.user.active_laboratory.site) |
+                Q(sample_analysis__sampling_process__point_sampling__product__site=self.request.user.active_laboratory.site)
+            )
+        return qs.none()
+
+    def apply_filters(self, qs, request):
+        """Aplica los filtros avanzados de analista, fecha, método, concentración y muestra."""
+        analyzed_by = request.POST.get('analyzed_by', '').strip()
+        date_start = request.POST.get('date_start', '').strip()
+        date_end = request.POST.get('date_end', '').strip()
+        analytical_method = request.POST.get('analytical_method', '').strip()
+        concentration_min = request.POST.get('concentration_min', '').strip()
+        concentration_max = request.POST.get('concentration_max', '').strip()
+        sample = request.POST.get('sample', '').strip()
+
+        if analyzed_by:
+            qs = qs.filter(analyzed_by_id=analyzed_by)
+        if date_start:
+            qs = qs.filter(analyzed_date__date__gte=date_start)
+        if date_end:
+            qs = qs.filter(analyzed_date__date__lte=date_end)
+        if analytical_method:
+            qs = qs.filter(sample_analysis__analytical_method_id=analytical_method)
+        if concentration_min:
+            qs = qs.filter(concentration_sample__gte=concentration_min)
+        if concentration_max:
+            qs = qs.filter(concentration_sample__lte=concentration_max)
+        if sample:
+            qs = qs.filter(sample_analysis__sampling_process__number_sample__icontains=sample)
+
+        return qs
 
     def post(self, request, *args, **kwargs):
         """Procesa solicitudes POST para la búsqueda de procesamientos (server-side DataTables)."""
@@ -965,23 +1001,11 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
                 start = int(request.POST.get('start', 0))
                 length = int(request.POST.get('length', 10))
 
-                qs = SamplingAnalysisProcessing.objects.select_related(
-                    'sample_analysis',
-                    'sample_analysis__sampling_process',
-                    'sample_analysis__analytical_method',
-                    'analyzed_by',
-                    'analytical_method_calculate',
-                    'analytical_method_calculate_relation'
-                )
-                if request.user.laboratory:
-                    qs = qs.filter(
-                        Q(sample_analysis__sampling_process__group_sampling__sampling_point__product__site=request.user.laboratory.site) |
-                        Q(sample_analysis__sampling_process__point_sampling__product__site=request.user.laboratory.site)
-                    )
-                else:
-                    qs = qs.none()
-
+                qs = self.get_queryset()
                 records_total = qs.count()
+
+                qs = self.apply_filters(qs, request)
+                records_filtered = qs.count()
 
                 order_column = request.POST.get('order[0][column]', '1')
                 order_dir = request.POST.get('order[0][dir]', 'desc')
@@ -1003,7 +1027,7 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
                 return JsonResponse({
                     'draw': draw,
                     'recordsTotal': records_total,
-                    'recordsFiltered': records_total,
+                    'recordsFiltered': records_filtered,
                     'data': page_data
                 })
             else:
@@ -1013,10 +1037,18 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
         return JsonResponse(data, safe=False)
 
     def get_context_data(self, **kwargs):
-        """Agrega el título y entidad del listado al contexto."""
+        """Agrega el título, entidad y opciones de los filtros al contexto."""
         context = super().get_context_data(**kwargs)
         context['title'] = 'Listado de Procesamiento de Análisis'
         context['list_url'] = reverse_lazy('sampling:list_sampling_analysis_processing')
         context['entity'] = 'Procesamiento de Análisis'
+        base_qs = self.get_queryset()
+        context['analysts'] = User.objects.filter(
+            pk__in=base_qs.values_list('analyzed_by', flat=True).distinct()
+        ).order_by('first_name', 'last_name')
+        context['analytical_methods'] = AnalyticalMethod.objects.filter(
+            pk__in=base_qs.exclude(sample_analysis__analytical_method__isnull=True)
+            .values_list('sample_analysis__analytical_method', flat=True).distinct()
+        ).order_by('description_analytical_method')
         return context
 

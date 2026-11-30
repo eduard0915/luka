@@ -91,7 +91,7 @@ class InventoryReagentForm(ModelForm):
         super().__init__(*args, **kwargs)
         user = get_current_user()
 
-        self.fields['reagent'].queryset = Reagent.objects.filter(enable_reagent=True, site_id=user.laboratory.site.id)
+        self.fields['reagent'].queryset = Reagent.objects.filter(enable_reagent=True, site_id=user.active_laboratory.site.id)
 
         if self.instance.pk:
             try:
@@ -263,8 +263,8 @@ class TransactionReagentAnalysisForm(ModelForm):
             quantity_stock__gt=0,
             date_expire__gte=timezone.localdate(),
         )
-        if user and user.laboratory:
-            inventory_qs = inventory_qs.filter(reagent__site=user.laboratory.site)
+        if user and user.active_laboratory:
+            inventory_qs = inventory_qs.filter(reagent__site=user.active_laboratory.site)
         self.fields['reagent_inventory'].queryset = inventory_qs.select_related('reagent')
 
         for form in self.visible_fields():
@@ -312,8 +312,8 @@ class TransactionReagentAnalysisUpdateForm(ModelForm):
         inventory_qs = InventoryReagent.objects.none()
         if self.instance and self.instance.pk:
             inventory_qs = InventoryReagent.objects.filter(reagent=self.instance.reagent_inventory.reagent)
-            if user and user.laboratory:
-                inventory_qs = inventory_qs.filter(reagent__site=user.laboratory.site)
+            if user and user.active_laboratory:
+                inventory_qs = inventory_qs.filter(reagent__site=user.active_laboratory.site)
             inventory_qs = inventory_qs | InventoryReagent.objects.filter(pk=self.instance.reagent_inventory_id)
         self.fields['reagent_inventory'].queryset = inventory_qs.select_related('reagent')
 

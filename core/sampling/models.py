@@ -13,6 +13,7 @@ from core.models import BaseModel
 from core.product.models import SamplePoint
 from core.solution.models import SolutionStd
 from core.user.models import User
+from core.validators import validator_image_upload
 
 
 class SamplingGroup(BaseModel):
@@ -57,7 +58,7 @@ class SamplingProcess(BaseModel):
     sampling_confirmed_by = models.ForeignKey(User, verbose_name='Confirmado por', on_delete=models.CASCADE, related_name='sampling_confirmed_by', null=True, blank=True)
     sampling_created_by = models.ForeignKey(User, verbose_name='Realizado por', on_delete=models.CASCADE, related_name='sampling_created_by', null=True, blank=True)
     status_sampling = models.CharField(verbose_name='Estado de la Muestra', max_length=20, default='Programada')
-    image_sample = models.FileField(upload_to='sampling/%Y%m%d', verbose_name='Foto de la Muestra', null=True, blank=True)
+    image_sample = models.FileField(upload_to='sampling/%Y%m%d', verbose_name='Foto de la Muestra', null=True, blank=True, validators=[validator_image_upload])
     batch_number = models.CharField(verbose_name='N° de Lote', max_length=20, blank=True, null=True)
     approved_by = models.ForeignKey(User, verbose_name='Aprobado por', on_delete=models.CASCADE, related_name='approved_by', null=True, blank=True)
     date_approved = models.DateTimeField(verbose_name='Fecha de Aprobado', null=True, blank=True)

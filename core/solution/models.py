@@ -11,6 +11,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from core.models import BaseModel
+from core.utils import round_sig_figs
 from core.reagent.models import Reagent, InventoryReagent
 from core.user.models import User
 from core.laboratory.models import Laboratory
@@ -135,10 +136,10 @@ class Solution(BaseModel):
         user = get_current_user()
 
         if self.quantity_reagent:
-            self.quantity_reagent = round(self.quantity_reagent, self.solute_reagent.reagent.sig_figs_solution)
+            self.quantity_reagent = round_sig_figs(self.quantity_reagent, self.solute_reagent.reagent.sig_figs_solution)
 
         if self.quantity_solvent:
-            self.quantity_solvent = round(self.quantity_solvent, self.solute_reagent.reagent.sig_figs_solution)
+            self.quantity_solvent = round_sig_figs(self.quantity_solvent, self.solute_reagent.reagent.sig_figs_solution)
 
         if user:
             if not self.user_creation:
@@ -225,10 +226,10 @@ class SolutionStd(BaseModel):
         user = get_current_user()
 
         if self.quantity_std:
-            self.quantity_std = round(self.quantity_std, self.solute_std.reagent.sig_figs_solution)
+            self.quantity_std = round_sig_figs(self.quantity_std, self.solute_std.reagent.sig_figs_solution)
 
         if self.quantity_solvent:
-            self.quantity_solvent = round(self.quantity_solvent, self.solute_std.reagent.sig_figs_solution)
+            self.quantity_solvent = round_sig_figs(self.quantity_solvent, self.solute_std.reagent.sig_figs_solution)
 
         if user:
             if not self.user_creation:

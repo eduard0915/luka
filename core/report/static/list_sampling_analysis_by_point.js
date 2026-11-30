@@ -118,10 +118,10 @@ $(function () {
 
     $('#id_product').on('change', function () {
         var id = $(this).val();
-        var options = '<option value="">---------</option>';
+        var $options = $('<option>', {value: '', text: '---------'});
         initTable({columns: [], data: []});
         if (id === '') {
-            select_sample_point.html(options);
+            select_sample_point.empty().append($options);
             hideLoading();
             return false;
         }
@@ -137,7 +137,7 @@ $(function () {
         }).done(function (data) {
             if (!data.hasOwnProperty('error')) {
                 $.each(data, function (key, value) {
-                    options += '<option value="' + value.id + '">' + value.text + '</option>';
+                    $options = $options.add($('<option>').val(value.id).text(value.text));
                 });
                 return false;
             }
@@ -145,7 +145,7 @@ $(function () {
         }).fail(function (jqXHR, textStatus, errorThrown) {
             alert(textStatus + ': ' + errorThrown);
         }).always(function () {
-            select_sample_point.html(options);
+            select_sample_point.empty().append($options);
             hideLoading();
             loadData();
         });

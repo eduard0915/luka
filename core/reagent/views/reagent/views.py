@@ -10,10 +10,9 @@ from django.http import JsonResponse, HttpResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.reagent.forms import ReagentForm
 from core.reagent.models import Reagent
 from core.utils import format_form_errors, redirect_to_file
@@ -29,7 +28,6 @@ class ReagentCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cre
     permission_required = 'reagent.add_reagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición inicializando el objeto como None."""
         self.object = None
@@ -76,7 +74,6 @@ class ReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
     template_name = 'reagent/list_reagent.html'
     permission_required = 'reagent.view_reagent'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición."""
         return super().dispatch(request, *args, **kwargs)
@@ -87,7 +84,7 @@ class ReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
         try:
             action = request.POST['action']
             if action == 'searchdata':
-                if request.user.laboratory:
+                if request.user.active_laboratory:
                     reagents = list(Reagent.objects.values(
                         'id',
                         'code_reagent',
@@ -101,7 +98,7 @@ class ReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
                         'solvent',
                         'density_enable',
                         'standard'
-                    ).filter(site=request.user.laboratory.site).order_by('code_reagent'))
+                    ).filter(site=request.user.active_laboratory.site).order_by('code_reagent'))
                 else:
                     reagents = []
                 return JsonResponse(reagents, safe=False)
@@ -122,7 +119,7 @@ class ReagentListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, ListV
         return context
 
 
-class ReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class ReagentUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de un reactivo existente."""
 
     model = Reagent
@@ -132,7 +129,6 @@ class ReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Upd
     permission_required = 'reagent.change_reagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -172,7 +168,7 @@ class ReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Upd
         return context
 
 
-class ReagentDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class ReagentDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para mostrar el detalle de un reactivo."""
 
     model = Reagent
@@ -201,8 +197,11 @@ class ReagentDownloadView(LoginRequiredMixin, ValidatePermissionRequiredMixin, V
             return HttpResponse('La solicitud es incorrecta, faltan parámetros', status=400)
         if doctype != 'technical_sheet':
             return HttpResponse('El documento solicitado no existe para el tipo de archivo', status=404)
+        laboratory = getattr(request.user, 'active_laboratory', None)
+        if laboratory is None:
+            return HttpResponse('El documento solicitado no existe', status=404)
         try:
-            document = Reagent.objects.get(id=docid)
+            document = Reagent.objects.get(id=docid, site=laboratory.site)
         except Reagent.DoesNotExist:
             return HttpResponse('El documento solicitado no existe', status=404)
         return redirect_to_file(document.technical_sheet)

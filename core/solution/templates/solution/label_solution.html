@@ -10,6 +10,9 @@
                 {% if company_logo_path %}
                     <img src="{{ company_logo_path }}" alt="Logo {{ company.company_name }}"
                          style="width: 150px; height: auto;">
+                {% elif company_logo_url %}
+                    <img src="{{ company_logo_url }}" alt="Logo {{ company.company_name }}"
+                         style="width: 150px; height: auto;">
                 {% else %}
                     <p style="font-size: 12px; color: #666;">{{ company.company_name }}</p>
                 {% endif %}

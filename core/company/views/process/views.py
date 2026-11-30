@@ -8,7 +8,6 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DetailView, UpdateView
 
 from core.company.forms import ProcessForm, ProcessUpdateForm
@@ -25,9 +24,8 @@ class ProcessCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Cre
     model = Process
     form_class = ProcessForm
     template_name = 'process/create_process.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.add_process'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la solicitud con la protección CSRF desactivada."""
         self.object = None
@@ -74,9 +72,8 @@ class ProcessUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Upd
     model = Process
     form_class = ProcessUpdateForm
     template_name = 'process/create_process.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.change_process'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la solicitud con la protección CSRF desactivada y obtiene el objeto."""
         self.object = self.get_object()
@@ -116,7 +113,7 @@ class ProcessDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Det
     """
     model = Site
     template_name = 'process/detail_process.html'
-    permission_required = 'company.add_company'
+    permission_required = 'company.view_process'
 
     def dispatch(self, request, *args, **kwargs):
         """Delega el despacho a la clase padre."""

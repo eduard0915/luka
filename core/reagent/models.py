@@ -14,6 +14,8 @@ from core.company.models import Site
 from core.models import BaseModel
 from core.user.models import User
 
+from core.validators import validator_document_file
+
 
 def code_reagent_generator():
     """
@@ -36,10 +38,10 @@ class Reagent(BaseModel):
     description_reagent = models.CharField(max_length=200, verbose_name='Descripción')
     code_reagent = models.CharField(max_length=20, verbose_name='Código', unique=True, blank=True)
     technical_sheet = models.FileField(
-        upload_to='technical_sheet/%Y%m%d', verbose_name='Ficha Técnica', null=True, blank=True)
+        upload_to='technical_sheet/%Y%m%d', verbose_name='Ficha Técnica', null=True, blank=True,
+        validators=[validator_document_file])
     enable_reagent = models.BooleanField(default=True, verbose_name='Habilitado')
     manufacturer = models.CharField(max_length=100, verbose_name='Fabricante/Marca', null=True, blank=True)
-    site = models.ForeignKey(Site, verbose_name='Planta', on_delete=models.CASCADE)
     umb = models.CharField(max_length=15, verbose_name='UMB')
     purity_unit = models.CharField(max_length=10, verbose_name='Unidad de Pureza')
     molecular_weight = models.FloatField(verbose_name='Gramos/mol')
@@ -89,7 +91,8 @@ class InventoryReagent(BaseModel):
     quantity_stock = models.FloatField(verbose_name='Cantidad')
     purity = models.FloatField(verbose_name='Pureza')
     certificate_quality = models.FileField(
-        upload_to='certificate_quality/%Y%m%d', verbose_name='Certificado de Calidad', null=True, blank=True)
+        upload_to='certificate_quality/%Y%m%d', verbose_name='Certificado de Calidad', null=True, blank=True,
+        validators=[validator_document_file])
     density = models.FloatField(verbose_name='Densidad (g/mL)', default=1)
 
     def __str__(self):

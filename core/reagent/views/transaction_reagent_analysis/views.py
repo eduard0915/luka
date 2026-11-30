@@ -11,11 +11,10 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DeleteView
 
 from core.analytical_method.models import AnalyticalMethodReagent
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.reagent.forms import TransactionReagentAnalysisForm, TransactionReagentAnalysisUpdateForm
 from core.reagent.models import TransactionReagent
 from core.reagent.services import (
@@ -35,13 +34,14 @@ class TransactionReagentAnalysisCreateView(LoginRequiredMixin, ValidatePermissio
     template_name = 'reagent/create_transaction_reagent_analysis.html'
     permission_required = 'reagent.add_reagent'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Carga el análisis y el reactivo del método asociados a la transacción."""
         self.object = None
-        self.analysis = get_object_or_404(SamplingAnalysis, pk=self.kwargs.get('analysis_pk'))
+        self.analysis = get_object_or_404(
+            scope_queryset_by_laboratory(SamplingAnalysis.objects.all(), request.user.active_laboratory),
+            pk=self.kwargs.get('analysis_pk'))
         self.analytical_method_reagent = get_object_or_404(
-            AnalyticalMethodReagent, pk=self.kwargs.get('amr_pk'))
+            AnalyticalMethodReagent, pk=self.kwargs.get('amr_pk'), analytical_method=self.analysis.analytical_method)
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
@@ -89,14 +89,13 @@ class TransactionReagentAnalysisCreateView(LoginRequiredMixin, ValidatePermissio
         return context
 
 
-class TransactionReagentAnalysisUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class TransactionReagentAnalysisUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar el uso de un reactivo registrado en un análisis."""
     model = TransactionReagent
     form_class = TransactionReagentAnalysisUpdateForm
     template_name = 'reagent/create_transaction_reagent_analysis.html'
     permission_required = 'reagent.change_reagent'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la transacción a editar."""
         self.object = self.get_object()
@@ -132,7 +131,7 @@ class TransactionReagentAnalysisUpdateView(LoginRequiredMixin, ValidatePermissio
         return context
 
 
-class TransactionReagentAnalysisDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class TransactionReagentAnalysisDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar el uso de un reactivo y devolver la cantidad al inventario."""
     model = TransactionReagent
     template_name = 'reagent/delete_transaction_reagent_analysis.html'

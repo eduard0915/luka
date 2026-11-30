@@ -1,12 +1,12 @@
 """Vistas para la generación de reportes del módulo de muestreo y análisis."""
 
+import logging
+
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import Group
 from django.db.models import Q, Avg
 from django.http import JsonResponse, HttpResponse
 from django.urls import reverse_lazy
-from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import ListView, TemplateView, View
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
@@ -19,6 +19,25 @@ from core.mixins import ValidatePermissionRequiredMixin
 from core.product.models import Product, SamplePoint, AnalyticalMethodProduct, SpecificationProduct
 from core.sampling.models import SamplingAnalysis, SamplingAnalysisProcessing
 from core.user.models import User
+from core.utils import excel_safe, is_administrator
+
+logger = logging.getLogger(__name__)
+
+
+def _sampling_site_filter(site):
+    """Filtro Q para limitar análisis a la planta activa."""
+    return (
+        Q(sampling_process__point_sampling__product__site=site) |
+        Q(sampling_process__group_sampling__sampling_point__product__site=site)
+    )
+
+
+def _processing_site_filter(site):
+    """Filtro Q para limitar procesamientos a la planta activa."""
+    return (
+        Q(sample_analysis__sampling_process__point_sampling__product__site=site) |
+        Q(sample_analysis__sampling_process__group_sampling__sampling_point__product__site=site)
+    )
 
 
 def _method_header(analytical_method):
@@ -55,7 +74,6 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
     template_name = 'report/list_sampling_analysis.html'
     permission_required = 'sampling.view_samplinganalysis'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -76,6 +94,7 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                     }
                 else:
                     filters = Q(analytical_method_id=method_id)
+                    filters &= _sampling_site_filter(request.user.active_laboratory.site)
                     if product_id:
                         filters &= (
                             Q(sampling_process__point_sampling__product_id=product_id) |
@@ -98,7 +117,7 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                     ).order_by('date_analysis')
 
                     # Obtener todos los puntos de muestreo asociados al producto
-                    sample_points_query = SamplePoint.objects.filter(product_id=product_id).order_by('sequence')
+                    sample_points_query = SamplePoint.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).order_by('sequence')
                     sample_points = [p.sample_point_name for p in sample_points_query]
 
                     # Si no hay puntos de muestreo explícitos para el producto, al menos mostrar los que tienen datos
@@ -150,7 +169,7 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                 product_id = request.POST.get('id')
                 if product_id:
                     from core.product.models import AnalyticalMethodProduct
-                    methods = AnalyticalMethodProduct.objects.filter(product_id=product_id).select_related('analytical_method')
+                    methods = AnalyticalMethodProduct.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).select_related('analytical_method')
                     for m in methods:
                         data.append({
                             'id': m.analytical_method.id,
@@ -160,7 +179,7 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
                 data = []
                 product_id = request.POST.get('id')
                 if product_id:
-                    points = SamplePoint.objects.filter(product_id=product_id).order_by('sequence')
+                    points = SamplePoint.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).order_by('sequence')
                     for p in points:
                         data.append({
                             'id': p.id,
@@ -178,13 +197,13 @@ class SamplingAnalysisListView(LoginRequiredMixin, ValidatePermissionRequiredMix
         context['title'] = 'Reporte de Análisis por Método'
         context['entity'] = 'Reporte de Análisis por Método Analítico'
         context['div'] = '12'
-        context['products'] = Product.objects.filter(enable_product=True)
+        context['products'] = Product.objects.filter(enable_product=True, site=request.user.active_laboratory.site)
         return context
 
 
 class SamplingAnalysisExcelView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para exportar el reporte de análisis por método analítico a Excel."""
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinganalysis'
 
     def get(self, request, *args, **kwargs):
         """Genera y descarga el archivo Excel con el reporte de análisis."""
@@ -198,6 +217,7 @@ class SamplingAnalysisExcelView(LoginRequiredMixin, ValidatePermissionRequiredMi
                 return HttpResponse("Método analítico no seleccionado", status=400)
 
             filters = Q(analytical_method_id=method_id)
+            filters &= _sampling_site_filter(request.user.active_laboratory.site)
             if product_id:
                 filters &= (
                     Q(sampling_process__point_sampling__product_id=product_id) |
@@ -216,7 +236,7 @@ class SamplingAnalysisExcelView(LoginRequiredMixin, ValidatePermissionRequiredMi
                 'analytical_method'
             ).order_by('date_analysis')
 
-            sample_points_query = SamplePoint.objects.filter(product_id=product_id).order_by('sequence')
+            sample_points_query = SamplePoint.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).order_by('sequence')
             sample_points = [p.sample_point_name for p in sample_points_query]
 
             if not sample_points:
@@ -277,10 +297,10 @@ class SamplingAnalysisExcelView(LoginRequiredMixin, ValidatePermissionRequiredMi
 
             # Datos
             for row_num, (dt, row_data) in enumerate(rows.items(), 2):
-                ws.cell(row=row_num, column=1, value=dt).border = border
+                ws.cell(row=row_num, column=1, value=excel_safe(dt)).border = border
                 for col_num, point in enumerate(sample_points, 2):
                     value = row_data.get(point, '-')
-                    cell = ws.cell(row=row_num, column=col_num, value=value)
+                    cell = ws.cell(row=row_num, column=col_num, value=excel_safe(value))
                     cell.border = border
                     cell.alignment = alignment
 
@@ -290,16 +310,16 @@ class SamplingAnalysisExcelView(LoginRequiredMixin, ValidatePermissionRequiredMi
             return response
 
         except Exception as e:
-            return HttpResponse(f"Error generando Excel: {str(e)}", status=500)
+            logger.exception('Error generando reporte Excel')
+            return HttpResponse('No fue posible generar el archivo solicitado.', status=500)
 
 
 class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMixin, TemplateView):
     """Vista para mostrar el gráfico de control de análisis diario."""
 
     template_name = 'report/chart_sampling_analysis.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinganalysis'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -320,6 +340,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                     data = {'categories': [], 'series': [], 'specifications': []}
                 else:
                     filters = Q(analytical_method_id=method_id)
+                    filters &= _sampling_site_filter(request.user.active_laboratory.site)
                     filters &= (
                         Q(sampling_process__point_sampling__product_id=product_id) |
                         Q(sampling_process__group_sampling__sampling_point__product_id=product_id)
@@ -345,7 +366,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                     # Especificaciones asociadas
                     specifications = []
                     if sample_point_id and sample_point_id != 'all':
-                        sp = SamplePoint.objects.filter(id=sample_point_id).first()
+                        sp = SamplePoint.objects.filter(id=sample_point_id, product__site=request.user.active_laboratory.site).first()
                         if sp:
                             specs = sp.specification.filter(method_test__analytical_method_id=method_id)
                             for s in specs:
@@ -359,7 +380,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                     else:
                         # Para 'all', obtener especificaciones de todos los puntos de muestreo del producto para ese método
                         points = SamplePoint.objects.filter(
-                            product_id=product_id,
+                            product_id=product_id, product__site=request.user.active_laboratory.site,
                             specification__method_test__analytical_method_id=method_id
                         ).prefetch_related('specification')
 
@@ -388,7 +409,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                         series_dict = {}
                         # Obtener todos los puntos de muestreo del producto para inicializar las series
                         points = SamplePoint.objects.filter(
-                            product_id=product_id,
+                            product_id=product_id, product__site=request.user.active_laboratory.site,
                             specification__method_test__analytical_method_id=method_id
                         ).distinct().order_by('sequence')
                         for p in points:
@@ -438,7 +459,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                         point_name = 'Resultado'
                         unit_measure = ''
                         if sample_point_id:
-                            sp = SamplePoint.objects.filter(id=sample_point_id).first()
+                            sp = SamplePoint.objects.filter(id=sample_point_id, product__site=request.user.active_laboratory.site).first()
                             if sp:
                                 point_name = sp.sample_point_name
                                 # Obtener unit_measure de las especificaciones del punto
@@ -464,7 +485,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                 product_id = request.POST.get('id')
 
                 if product_id:
-                    methods = AnalyticalMethodProduct.objects.filter(product_id=product_id).select_related('analytical_method')
+                    methods = AnalyticalMethodProduct.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).select_related('analytical_method')
 
                     for m in methods:
                         data.append({
@@ -476,7 +497,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
                 product_id = request.POST.get('id')
 
                 if product_id:
-                    points = SamplePoint.objects.filter(product_id=product_id).order_by('sequence')
+                    points = SamplePoint.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).order_by('sequence')
 
                     for p in points:
                         data.append({
@@ -494,7 +515,7 @@ class SamplingAnalysisChartView(LoginRequiredMixin, ValidatePermissionRequiredMi
         context = super().get_context_data(**kwargs)
         context['title'] = 'Análisis Diario - Gráfico'
         context['entity'] = 'Gráfico de Análisis de Diario'
-        context['products'] = Product.objects.filter(enable_product=True).order_by('description_product')
+        context['products'] = Product.objects.filter(enable_product=True, site=request.user.active_laboratory.site).order_by('description_product')
         context['icon'] = 'fa-solid fa-chart-line'
         context['list_url'] = reverse_lazy('report:sampling_analysis_chart')
         return context
@@ -506,7 +527,6 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
     template_name = 'report/list_sampling_analysis_by_point.html'
     permission_required = 'sampling.view_samplinganalysis'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -529,6 +549,7 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
                     }
                 else:
                     filters = Q()
+                    filters &= _sampling_site_filter(request.user.active_laboratory.site)
                     filters &= (
                         Q(sampling_process__point_sampling_id=sample_point_id) |
                         Q(sampling_process__group_sampling__sampling_point_id=sample_point_id)
@@ -546,12 +567,13 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
                     ).order_by('sampling_process__date_sampling')
 
                     # Obtener métodos analíticos asociados al producto (código + unidad)
-                    methods_query = AnalyticalMethodProduct.objects.filter(product_id=product_id).select_related('analytical_method')
+                    methods_query = AnalyticalMethodProduct.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).select_related('analytical_method')
                     methods = [_method_header(m.analytical_method) for m in methods_query]
 
                     # Agregar los cálculos relacionales definidos para el producto (descripción + unidad)
                     relations = AnalyticalMethodCalculateRelation.objects.filter(
-                        product_id=product_id
+                        product_id=product_id,
+                        product__site=request.user.active_laboratory.site,
                     ).exclude(calculate_description_relation='')
                     for relation in relations:
                         label = _relation_header(relation)
@@ -596,7 +618,7 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
                 data = []
                 product_id = request.POST.get('id')
                 if product_id:
-                    points = SamplePoint.objects.filter(product_id=product_id).order_by('sequence')
+                    points = SamplePoint.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).order_by('sequence')
                     for p in points:
                         data.append({
                             'id': p.id,
@@ -615,10 +637,19 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
         context['entity'] = 'Reporte de Análisis por Punto de Muestreo'
         context['div'] = '12'
 
-        products = Product.objects.filter(enable_product=True)
+        products = Product.objects.filter(
+            enable_product=True,
+            site=self.request.user.active_laboratory.site,
+        )
         user = self.request.user
-        if not (user.is_superuser or user.groups.filter(name='Administrador').exists()):
-            laboratory = getattr(user, 'laboratory', None)
+        laboratory = getattr(user, 'active_laboratory', None)
+
+        if is_administrator(user):
+            if laboratory and laboratory.process_id:
+                products = products.filter(process=laboratory.process)
+            elif laboratory:
+                products = products.filter(site=laboratory.site)
+        else:
             process = laboratory.process if laboratory else None
             products = products.filter(process=process) if process else products.none()
         context['products'] = products
@@ -627,7 +658,7 @@ class SamplingAnalysisByPointListView(LoginRequiredMixin, ValidatePermissionRequ
 
 class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para exportar el reporte de análisis por punto de muestreo a Excel."""
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinganalysis'
 
     def get(self, request, *args, **kwargs):
         """Genera y descarga el archivo Excel con el reporte por punto de muestreo."""
@@ -641,6 +672,7 @@ class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionReq
                 return HttpResponse("Debe seleccionar un punto de muestreo", status=400)
 
             filters = Q()
+            filters &= _sampling_site_filter(request.user.active_laboratory.site)
             filters &= (
                 Q(sampling_process__point_sampling_id=sample_point_id) |
                 Q(sampling_process__group_sampling__sampling_point_id=sample_point_id)
@@ -658,13 +690,13 @@ class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionReq
             ).order_by('sampling_process__date_sampling')
 
             # Obtener métodos analíticos asociados al producto (código + unidad)
-            methods_query = AnalyticalMethodProduct.objects.filter(product_id=product_id).select_related(
+            methods_query = AnalyticalMethodProduct.objects.filter(product_id=product_id, product__site=request.user.active_laboratory.site).select_related(
                 'analytical_method')
             methods = [_method_header(m.analytical_method) for m in methods_query]
 
             # Agregar los cálculos relacionales definidos para el producto (descripción + unidad)
             relations = AnalyticalMethodCalculateRelation.objects.filter(
-                product_id=product_id
+                product_id=product_id, product__site=request.user.active_laboratory.site
             ).exclude(calculate_description_relation='')
             for relation in relations:
                 label = _relation_header(relation)
@@ -708,8 +740,8 @@ class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionReq
             ws.title = "Reporte de Análisis"
 
             # Información de cabecera en el Excel
-            product = Product.objects.get(pk=product_id)
-            sample_point = SamplePoint.objects.get(pk=sample_point_id)
+            product = Product.objects.get(pk=product_id, site=request.user.active_laboratory.site)
+            sample_point = SamplePoint.objects.get(pk=sample_point_id, product__site=request.user.active_laboratory.site)
             
             ws.merge_cells('A1:C1')
             ws['A1'] = f"Producto: {product.description_product}"
@@ -741,9 +773,9 @@ class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionReq
 
             # Datos
             for row_num, (dt_str, row_data) in enumerate(rows.items(), header_row + 1):
-                ws.cell(row=row_num, column=1, value=dt_str).border = border
+                ws.cell(row=row_num, column=1, value=excel_safe(dt_str)).border = border
                 for col_num, method in enumerate(methods, 2):
-                    ws.cell(row=row_num, column=col_num, value=row_data.get(method, '-')).border = border
+                    ws.cell(row=row_num, column=col_num, value=excel_safe(row_data.get(method, '-'))).border = border
 
             # Ajustar ancho de columnas
             for col_idx, col in enumerate(ws.columns, 1):
@@ -762,7 +794,8 @@ class SamplingAnalysisByPointExcelView(LoginRequiredMixin, ValidatePermissionReq
             return response
 
         except Exception as e:
-            return HttpResponse(f"Error al generar el excel: {str(e)}", status=500)
+            logger.exception('Error generando reporte Excel')
+            return HttpResponse('No fue posible generar el archivo solicitado.', status=500)
 
 
 # Procesamiento de Muestras por Analista
@@ -772,7 +805,6 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
     template_name = 'report/list_sampling_analysis_processing.html'
     permission_required = 'sampling.view_samplinganalysis'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Procesa la solicitud con protección CSRF exceptuada."""
         return super().dispatch(request, *args, **kwargs)
@@ -790,6 +822,7 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
                 profile = request.POST.get('profile')
 
                 filters = Q()
+                filters &= _processing_site_filter(request.user.active_laboratory.site)
                 if date_from:
                     date_from_dt = timezone.make_aware(datetime.strptime(date_from, '%Y-%m-%d'))
                     filters &= Q(analyzed_date__gte=date_from_dt)
@@ -866,7 +899,7 @@ class SamplingAnalysisProcessingListView(LoginRequiredMixin, ValidatePermissionR
 
 class SamplingAnalysisProcessingExcelView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para exportar el reporte de procesamiento de muestras por analista a Excel."""
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'sampling.view_samplinganalysis'
 
     def get(self, request, *args, **kwargs):
         """Genera y descarga el archivo Excel con el procesamiento de muestras."""
@@ -877,6 +910,7 @@ class SamplingAnalysisProcessingExcelView(LoginRequiredMixin, ValidatePermission
             profile = request.GET.get('profile')
 
             filters = Q()
+            filters &= _processing_site_filter(request.user.active_laboratory.site)
             if date_from:
                 date_from_dt = timezone.make_aware(datetime.strptime(date_from, '%Y-%m-%d'))
                 filters &= Q(analyzed_date__gte=date_from_dt)
@@ -959,7 +993,7 @@ class SamplingAnalysisProcessingExcelView(LoginRequiredMixin, ValidatePermission
                 ]
 
                 for col_num, value in enumerate(row_data, 1):
-                    cell = ws.cell(row=row_num, column=col_num, value=value)
+                    cell = ws.cell(row=row_num, column=col_num, value=excel_safe(value))
                     cell.border = border
 
             # Ajustar ancho de columnas
@@ -979,4 +1013,5 @@ class SamplingAnalysisProcessingExcelView(LoginRequiredMixin, ValidatePermission
             return response
 
         except Exception as e:
-            return HttpResponse(f"Error al generar el excel: {str(e)}", status=500)
+            logger.exception('Error generando reporte Excel')
+            return HttpResponse('No fue posible generar el archivo solicitado.', status=500)

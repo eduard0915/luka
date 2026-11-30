@@ -27,14 +27,3 @@ class Laboratory(models.Model):
         verbose_name = 'Laboratory'
         verbose_name_plural = 'Laboratories'
         db_table = 'Laboratory'
-
-
-def save(self, force_insert=False, force_update=False, using=None, update_fields=None, *args, **kwargs):
-    """Asigna el usuario de creación o actualización antes de guardar."""
-    user = get_current_user()
-    if user:
-        if not self.user_creation:
-            self.user_creation = user
-        else:
-            self.user_updated = user
-    return super(Laboratory, self).save(*args, **kwargs)

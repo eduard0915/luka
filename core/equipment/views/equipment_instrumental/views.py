@@ -12,14 +12,13 @@ from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 from xhtml2pdf import pisa
 
 from core.company.models import Company
 from core.equipment.forms import EquipmentInstrumentalForm
 from core.equipment.models import EquipmentInstrumental, EquipmentUsageLog
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from luka import settings
 
 
@@ -31,7 +30,6 @@ class EquipmentInstrumentalCreateView(LoginRequiredMixin, ValidatePermissionRequ
     template_name = 'equipment_instrumental/create_equipment.html'
     permission_required = 'equipment.add_equipmentinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -92,7 +90,6 @@ class EquipmentInstrumentalListView(LoginRequiredMixin, ValidatePermissionRequir
     template_name = 'equipment_instrumental/list_equipment.html'
     permission_required = 'equipment.view_equipmentinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -122,7 +119,7 @@ class EquipmentInstrumentalListView(LoginRequiredMixin, ValidatePermissionRequir
                     'responsible_user__first_name',
                     'responsible_user__last_name',
                     'enable_equipment'
-                ).filter(laboratory=request.user.laboratory).order_by('code_equipment'))
+                ).filter(laboratory=request.user.active_laboratory).order_by('code_equipment'))
 
                 for equipment in equipments:
                     first_name = equipment.get('responsible_user__first_name', '') or ''
@@ -171,7 +168,6 @@ class EquipmentUsageLogListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     template_name = 'equipment_instrumental/list_equipment_usage_log.html'
     permission_required = 'equipment.view_equipmentinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -216,7 +212,7 @@ class EquipmentUsageLogListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     def get_context_data(self, **kwargs):
         """Agrega datos de contexto adicionales para la plantilla de listado."""
         context = super().get_context_data(**kwargs)
-        equipment = EquipmentInstrumental.objects.get(pk=self.kwargs['pk'])
+        equipment = EquipmentInstrumental.objects.get(pk=self.kwargs['pk'], laboratory=self.request.user.active_laboratory)
         context['title'] = f'Bitácora de Uso del Equipo {equipment.code_equipment}'
         context['entity'] = f'Bitácora de Uso del Equipo: {equipment.code_equipment} - {equipment.description_equipment}'
         context['div'] = '10'
@@ -227,7 +223,7 @@ class EquipmentUsageLogListView(LoginRequiredMixin, ValidatePermissionRequiredMi
         return context
 
 
-class EquipmentInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class EquipmentInstrumentalUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de equipos instrumentales."""
 
     model = EquipmentInstrumental
@@ -235,7 +231,6 @@ class EquipmentInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequ
     template_name = 'equipment_instrumental/update_equipment.html'
     permission_required = 'equipment.change_equipmentinstrumental'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -289,12 +284,12 @@ class EquipmentInstrumentalUpdateView(LoginRequiredMixin, ValidatePermissionRequ
         return context
 
 
-class EquipmentInstrumentalDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class EquipmentInstrumentalDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle u hoja de vida de equipo instrumental."""
 
     model = EquipmentInstrumental
     template_name = 'equipment_instrumental/detail_equipment.html'
-    permission_required = 'equipment.add_equipmentinstrumental'
+    permission_required = 'equipment.view_equipmentinstrumental'
     queryset = EquipmentInstrumental.objects.select_related('laboratory__site', 'responsible_user')
 
     def dispatch(self, request, *args, **kwargs):
@@ -345,7 +340,9 @@ class EquipmentInstrumentalPDFView(LoginRequiredMixin, ValidatePermissionRequire
         """Genera y retorna el reporte PDF de hoja de vida de un equipo instrumental específico."""
         try:
             template = get_template('equipment_instrumental/pdf_equipment.html')
-            object = EquipmentInstrumental.objects.select_related('laboratory__site', 'responsible_user').get(pk=self.kwargs['pk'])
+            object = EquipmentInstrumental.objects.select_related(
+                'laboratory__site', 'responsible_user'
+            ).get(pk=self.kwargs['pk'], laboratory=request.user.active_laboratory)
             company = Company.objects.first()
 
             context = {

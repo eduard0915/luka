@@ -66,12 +66,12 @@
                             </p>
                         </div>
                         <div class="col-md-2">
-                            {% if perms.user.add_user %}
+                            {% if perms.user.change_user %}
                                 <a href="{% url 'user:user_update_admin' object.slug %}"
                                    class="btn btn-warning icon-btn">
                                     <i class="bi bi-pencil-square me-2"></i>Editar
                                 </a>
-                            {% else %}
+                            {% elif object.pk == request.user.pk %}
                                 <a href="{% url 'user:user_update_user' object.slug %}"
                                    class="btn btn-warning icon-btn">
                                     <i class="bi bi-pencil-square me-2"></i>Editar</a>

@@ -122,7 +122,7 @@ class CompanyDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Det
     """
     model = Company
     template_name = 'company/detail_company.html'
-    permission_required = 'user.change_user'
+    permission_required = 'company.view_company'
 
     def dispatch(self, request, *args, **kwargs):
         """Delega el despacho a la clase padre."""

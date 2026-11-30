@@ -127,7 +127,7 @@ def create_sampling_analysis(sender, instance, created, **kwargs):
 
 
 @receiver(post_save, sender=SamplingAnalysisProcessing)
-def update_sampling_analysis(sender, instance, **kwargs):
+def update_sampling_analysis(sender, instance, created, **kwargs):
     """Actualiza el análisis de muestra cuando se registra un procesamiento."""
     if instance.relational_calculation:
         return
@@ -159,8 +159,8 @@ def update_sampling_analysis(sender, instance, **kwargs):
         # Guardar análisis
         sampling_analysis.save(update_fields=['average_concentration', 'comply', 'date_analysis'])
 
-        # Actualizar inventario solo si hay solución estándar (análisis volumétrico)
-        if instance.standard_solution_id:
+        # Actualizar inventario solo al crear el procesamiento (no en cada edición)
+        if created and instance.standard_solution_id:
             _update_solution_inventory(instance.standard_solution_id, instance.quantity_standard)
 
             # Crear transacción solo si hay solución estándar
@@ -231,6 +231,8 @@ def _update_solution_inventory(solution_id, quantity_to_subtract):
     current_quantity = Decimal(str(std_solution.quantity_available_std))
     used_quantity = Decimal(str(quantity_to_subtract))
     new_quantity = current_quantity - used_quantity
+    if new_quantity < 0:
+        raise ValueError('Stock insuficiente de solución estándar.')
 
     std_solution.quantity_available_std = float(round(new_quantity, 2))
     std_solution.save(update_fields=['quantity_available_std'])

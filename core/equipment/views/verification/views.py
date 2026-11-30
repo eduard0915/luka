@@ -9,14 +9,13 @@ from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 from xhtml2pdf import pisa
 
 from core.company.models import Company
 from core.equipment.forms import VerificationForm
 from core.equipment.models import Verification
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from luka import settings
 
 
@@ -27,7 +26,6 @@ class VerificationListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, 
     template_name = 'verification/list_verification.html'
     permission_required = 'equipment.view_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -90,7 +88,6 @@ class VerificationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
     template_name = 'verification/create_verification.html'
     permission_required = 'equipment.add_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -139,7 +136,7 @@ class VerificationCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
         return context
 
 
-class VerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class VerificationUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de verificaciones intermedias."""
 
     model = Verification
@@ -147,7 +144,6 @@ class VerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
     template_name = 'verification/update_verification.html'
     permission_required = 'equipment.change_verification'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -197,7 +193,7 @@ class VerificationUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin
         return context
 
 
-class VerificationDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class VerificationDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de verificación intermedia."""
 
     model = Verification
@@ -244,7 +240,10 @@ class VerificationPDFView(LoginRequiredMixin, ValidatePermissionRequiredMixin, V
         """Genera y retorna el reporte PDF de una verificación intermedia específica."""
         try:
             template = get_template('verification/pdf_verification.html')
-            verification = Verification.objects.get(pk=self.kwargs['pk'])
+            verification = Verification.objects.get(
+                pk=self.kwargs['pk'],
+                equipment_instrumental__laboratory=request.user.active_laboratory,
+            )
             company = Company.objects.first()
 
             context = {

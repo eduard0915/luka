@@ -7,11 +7,10 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, DetailView, DeleteView
 
 from core.company.models import Site
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.product.forms import SamplePointForm, SamplePointUpdateForm
 from core.product.models import SamplePoint, Product
 from core.utils import format_form_errors
@@ -24,9 +23,8 @@ class SamplePointCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     model = SamplePoint
     form_class = SamplePointForm
     template_name = 'sample_point/create_sample_point.html'
-    permission_required = 'company.add_company'
+    permission_required = 'product.add_samplepoint'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Inicializa el objeto en None y procesa la petición sin CSRF."""
         self.object = None
@@ -54,7 +52,7 @@ class SamplePointCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     def get_form_kwargs(self):
         """Inyecta el producto actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        product = Product.objects.get(pk=self.kwargs.get('pk'))
+        product = Product.objects.get(pk=self.kwargs.get('pk'), site=self.request.user.active_laboratory.site)
         kwargs.update({'product': product})
         return kwargs
 
@@ -67,15 +65,14 @@ class SamplePointCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
 
 
 # Edición de Puntos de Muestreo
-class SamplePointUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SamplePointUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para la edición de un punto de muestreo existente."""
 
     model = SamplePoint
     form_class = SamplePointUpdateForm
     template_name = 'sample_point/create_sample_point.html'
-    permission_required = 'company.add_company'
+    permission_required = 'product.change_samplepoint'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto actual y procesa la petición sin CSRF."""
         self.object = self.get_object()
@@ -103,7 +100,7 @@ class SamplePointUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     def get_form_kwargs(self):
         """Inyecta el punto de muestreo actual en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        sample = SamplePoint.objects.get(pk=self.kwargs.get('pk'))
+        sample = SamplePoint.objects.get(pk=self.kwargs.get('pk'), product__site=self.request.user.active_laboratory.site)
         kwargs.update({'sample': sample})
         return kwargs
 
@@ -116,12 +113,12 @@ class SamplePointUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
 
 
 # Detalle de Puntos de Muestreo
-class SamplePointDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class SamplePointDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista para mostrar el detalle de un punto de muestreo."""
 
     model = SamplePoint
     template_name = 'sample_point/detail_sample_point.html'
-    permission_required = 'company.add_company'
+    permission_required = 'product.view_samplepoint'
 
     def get_context_data(self, **kwargs):
         """Agrega el título de detalle al contexto."""
@@ -131,14 +128,13 @@ class SamplePointDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
 
 
 # Eliminación de Punto de Muestreo
-class SamplePointDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class SamplePointDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para la eliminación de un punto de muestreo."""
 
     model = SamplePoint
     template_name = 'delete_modal.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'product.delete_samplepoint'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto actual y procesa la petición sin CSRF."""
         self.object = self.get_object()

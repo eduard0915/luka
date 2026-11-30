@@ -5,12 +5,17 @@ la recuperación de contraseñas y el formulario de autenticación
 con mensajes de error personalizados.
 """  # noqa: E501
 
+from urllib.parse import urlparse
+
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm
 from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
-from core.user.models import User
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 300
 
 
 class LoginAuthenticationForm(AuthenticationForm):
@@ -21,46 +26,42 @@ class LoginAuthenticationForm(AuthenticationForm):
         'invalid_login': 'Usuario y/o Contraseña Incorrectos',
     }
 
+    def _throttle_key(self, username):
+        """Clave de intentos fallidos por usuario e IP."""
+        remote_addr = self.request.META.get('REMOTE_ADDR', 'desconocida')
+        return f'login-attempts:{remote_addr}:{(username or "").strip().lower()}'
+
     def clean(self):
         username = self.cleaned_data.get('username')
         password = self.cleaned_data.get('password')
 
         if username is not None and password:
-            try:
-                self.user_cache = User.objects.get_by_natural_key(username)
-            except User.DoesNotExist:
+            key = self._throttle_key(username)
+            attempts = cache.get(key, 0)
+            if attempts >= LOGIN_MAX_ATTEMPTS:
                 raise ValidationError(
-                    'Usuario Inexistente',
-                    code='invalid_login',
-                )
-
-            if not self.user_cache.is_active:
-                raise ValidationError(
-                    'Usuario Inactivo',
-                    code='inactive',
+                    'Demasiados intentos fallidos. Intente de nuevo en unos minutos.',
+                    code='throttled',
                 )
 
             self.user_cache = authenticate(
                 self.request, username=username, password=password
             )
             if self.user_cache is None:
+                # Mensaje genérico: no revelar si el usuario existe o está inactivo.
+                cache.set(key, attempts + 1, LOGIN_LOCKOUT_SECONDS)
                 raise ValidationError(
                     self.error_messages['invalid_login'],
                     code='invalid_login',
                 )
 
+            cache.delete(key)
+
         return self.cleaned_data
 
 
 class EmailValidationForgotPassword(PasswordResetForm):
-    """Formulario que valida la existencia del correo electrónico antes de enviar el enlace de restablecimiento."""
-
-    def clean_email(self):
-        """Verifica que el correo ingresado pertenezca a un usuario activo."""
-        email_id = self.cleaned_data['email']
-        if not User.objects.filter(email__iexact=email_id, is_active=True).exists():
-            raise ValidationError("Email Invalido! Usuario Inactivo o Inexistente")
-        return email_id
+    """Formulario de restablecimiento que no revela si un correo existe."""
 
     def save(self, domain_override=None,
              subject_template_name='resetpwd_subject.txt',
@@ -68,7 +69,10 @@ class EmailValidationForgotPassword(PasswordResetForm):
              use_https=False, token_generator=default_token_generator,
              from_email=None, request=None, html_email_template_name=None,
              extra_email_context=None):
-        """Envía el correo de restablecimiento de contraseña usando la plantilla HTML personalizada."""
+        """Envía el correo usando el dominio configurado, no el Host de la petición."""
+        site_url = urlparse(settings.SITE_URL or '')
+        domain_override = domain_override or site_url.netloc
+        use_https = use_https or site_url.scheme == 'https'
         return super().save(
             domain_override=domain_override,
             subject_template_name=subject_template_name,

@@ -78,11 +78,11 @@
 </head>
 <body>
     <div class="header">
-        {% if company.image_company %}
-            <img src="{{ company.image_company.path }}" alt="Logo">
+        {% if company.company_logo %}
+            <img src="{{ company.company_logo.url }}" alt="Logo">
         {% endif %}
-        <h1>{{ company.name_company|default:"Reporte de Verificación Diaria" }}</h1>
-        <p>{{ company.address_company }} | RUC: {{ company.ruc_company }}</p>
+        <h1>{{ company.company_name|default:"Reporte de Verificación Diaria" }}</h1>
+        <p>{{ company.company_address }} | RUC: {{ company.company_nit }}</p>
         <div class="clear"></div>
     </div>
 

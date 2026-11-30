@@ -13,6 +13,7 @@ app_name = 'user'
 urlpatterns = [
     path('add/', UserCreateView.as_view(), name='user_create'),
     path('list/', UserListView.as_view(), name='user_list'),
+    path('select-laboratory/', SelectLaboratoryView.as_view(), name='select_laboratory'),
     path('update-admin/<str:slug>/', UserUpdateAdminView.as_view(), name='user_update_admin'),
     path('update-user/<str:slug>/', UserUpdateView.as_view(), name='user_update_user'),
     path('update-password/<str:slug>/', UserPasswordUpdateView.as_view(), name='user_password_update'),

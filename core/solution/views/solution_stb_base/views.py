@@ -5,10 +5,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, UpdateView, View, ListView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.solution.forms import SolutionStdBaseForm
 from core.solution.models import SolutionStdBase
 
@@ -19,9 +18,8 @@ class SolutionStdBaseCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
     model = SolutionStdBase
     form_class = SolutionStdBaseForm
     template_name = 'solution/create_solution_std_base.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_solutionstdbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de creación de solución estándar base."""
         return super().dispatch(request, *args, **kwargs)
@@ -67,14 +65,13 @@ class SolutionStdBaseCreateView(LoginRequiredMixin, ValidatePermissionRequiredMi
         return context
 
 
-class SolutionStdBaseUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class SolutionStdBaseUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una solución estándar base existente."""
     model = SolutionStdBase
     form_class = SolutionStdBaseForm
     template_name = 'solution/create_solution_std_base.html'
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionstdbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene la solución estándar base a editar y maneja la petición."""
         self.object = self.get_object()
@@ -124,9 +121,8 @@ class SolutionStdBaseUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMi
 # Habilitar soluciones estándar base
 class SolutionStdBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para habilitar una solución estándar base."""
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionstdbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de habilitación de solución estándar base."""
         return super().dispatch(request, *args, **kwargs)
@@ -135,7 +131,7 @@ class SolutionStdBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMi
         """Procesa la habilitación de la solución estándar base vía AJAX."""
         data = {}
         try:
-            instance = SolutionStdBase.objects.get(pk=kwargs['pk'])
+            instance = SolutionStdBase.objects.get(pk=kwargs['pk'], solute_std_base__site=request.user.active_laboratory.site)
             instance.enable_solution_std = True
             instance.save()
             data['success'] = True
@@ -147,9 +143,8 @@ class SolutionStdBaseEnableView(LoginRequiredMixin, ValidatePermissionRequiredMi
 
 class SolutionStdBaseDisableView(LoginRequiredMixin, ValidatePermissionRequiredMixin, View):
     """Vista para deshabilitar una solución estándar base."""
-    permission_required = 'reagent.change_reagent'
+    permission_required = 'solution.change_solutionstdbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de deshabilitación de solución estándar base."""
         return super().dispatch(request, *args, **kwargs)
@@ -158,7 +153,7 @@ class SolutionStdBaseDisableView(LoginRequiredMixin, ValidatePermissionRequiredM
         """Procesa la deshabilitación de la solución estándar base vía AJAX."""
         data = {}
         try:
-            instance = SolutionStdBase.objects.get(pk=kwargs['pk'])
+            instance = SolutionStdBase.objects.get(pk=kwargs['pk'], solute_std_base__site=request.user.active_laboratory.site)
             instance.enable_solution_std = False
             instance.save()
             data['success'] = True
@@ -173,9 +168,8 @@ class SolutionStdBaseListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
     """Vista para listar todas las soluciones estándar base registradas."""
     model = SolutionStdBase
     template_name = 'solution/list_solution_std_base.html'
-    permission_required = 'reagent.view_reagent'
+    permission_required = 'solution.view_solutionstdbase'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición del listado de soluciones estándar base."""
         return super().dispatch(request, *args, **kwargs)
@@ -187,7 +181,7 @@ class SolutionStdBaseListView(LoginRequiredMixin, ValidatePermissionRequiredMixi
             action = request.POST['action']
             if action == 'searchdata':
                 slns = SolutionStdBase.objects.filter(
-                    solute_std_base__site=request.user.laboratory.site
+                    solute_std_base__site=request.user.active_laboratory.site
                 ).select_related(
                     'solute_std_base'
                 ).prefetch_related(

@@ -13,11 +13,8 @@ def update_training(sender, instance, **kwargs):
     if instance.training_status == 'Vencido':
         return
 
-    training_last = Training.objects.select_related('user').filter(
-        description_training=instance.description_training, user__slug=instance.user.slug).last()
-    training_count = Training.objects.select_related('user').filter(
-        description_training=instance.description_training, user__slug=instance.user.slug).count()
-    if training_count > 1:
-        Training.objects.select_related('user').filter(
-            description_training=instance.description_training,
-            pk=training_last.id, user__slug=instance.user.slug).update(training_status='Actualizado')
+    previous = Training.objects.filter(
+        description_training=instance.description_training,
+        user=instance.user,
+    ).exclude(pk=instance.pk).filter(date_training__lte=instance.date_training)
+    previous.update(training_status='Actualizado')

@@ -11,7 +11,6 @@ from django.http import JsonResponse, HttpResponseRedirect
 from django.shortcuts import redirect
 from django.urls import reverse_lazy, reverse
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView, DeleteView
 
 from core.equipment.models import EquipmentInstrumental
@@ -28,7 +27,6 @@ class LaboratoryCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, 
     template_name = 'lab/create_laboratory.html'
     permission_required = 'laboratory.add_laboratory'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Inicializa el objeto como None y despacha la solicitud exenta de CSRF."""
         self.object = None
@@ -89,7 +87,6 @@ class LaboratoryListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Li
     template_name = 'lab/list_laboratory.html'
     permission_required = 'laboratory.view_laboratory'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Exenta de CSRF y despacha la solicitud."""
         return super().dispatch(request, *args, **kwargs)
@@ -137,7 +134,6 @@ class LaboratoryUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, 
     template_name = 'lab/update_laboratory.html'
     permission_required = 'laboratory.change_laboratory'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el objeto y despacha la solicitud exenta de CSRF."""
         self.object = self.get_object()

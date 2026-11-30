@@ -17,7 +17,7 @@ from core.analytical_method.models import AnalyticalMethodCalculate, AnalyticalM
 from core.analytical_method.services import (
     build_gravimetry_data, build_spectrophotometry_data, evaluate_gravimetry_terms,
 )
-from core.utils import round_sig_figs
+from core.utils import is_administrator, round_sig_figs
 
 TYPE_SAMPLING = [('En Proceso', 'En Proceso'), ('Producto Terminado', 'Producto Terminado')]
 
@@ -47,7 +47,7 @@ class SamplingAnalysisProcessingForm(ModelForm):
 
         std_bases = self.analysis.analytical_method.analyticalmethodsolutionstd_set.values_list('solution_std_id', flat=True)
         self.fields['standard_solution'].queryset = SolutionStd.objects.select_related('solute_std').filter(
-            solution_std_base_id__in=std_bases, preparation_confirmed=True, quantity_solution_std__gt=0, laboratory=user.laboratory)
+            solution_std_base_id__in=std_bases, preparation_confirmed=True, quantity_solution_std__gt=0, laboratory=user.active_laboratory)
 
         if calc_con_label and calc_con_label.sample_quantity:
             self.fields['quantity_sample'].label = str(calc_con_label.sample_quantity)
@@ -688,8 +688,14 @@ class SamplingProcessForm(ModelForm):
         user = get_current_user()
         points = SamplePoint.objects.filter(
             enable_point=True, sample_type='Producto Terminado')
-        if not (user and (user.is_superuser or user.groups.filter(name='Administrador').exists())):
-            laboratory = getattr(user, 'laboratory', None)
+        laboratory = getattr(user, 'active_laboratory', None) if user else None
+
+        if user and is_administrator(user):
+            if laboratory and laboratory.process_id:
+                points = points.filter(product__process=laboratory.process)
+            elif laboratory:
+                points = points.filter(product__site=laboratory.site)
+        else:
             process = laboratory.process if laboratory else None
             points = points.filter(product__process=process) if process else points.none()
         if self.instance.point_sampling_id:
@@ -846,7 +852,7 @@ class MillimoleReactedForm(ModelForm):
         std_bases = self.analysis.analytical_method.analyticalmethodsolutionstd_set.values_list('solution_std_id', flat=True)
         solutions_qs = SolutionStd.objects.select_related('solute_std').filter(
             solution_std_base_id__in=std_bases, preparation_confirmed=True,
-            quantity_solution_std__gt=0, laboratory=user.laboratory,
+            quantity_solution_std__gt=0, laboratory=user.active_laboratory,
         )
 
         self.fields['standard_solution_add'].queryset = solutions_qs

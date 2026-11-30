@@ -23,10 +23,10 @@ class SolutionForm(ModelForm):
         """Inicializa el formulario filtrando los reactivos soluto y solvente disponibles, y asignando clases CSS."""
         super().__init__(*args, **kwargs)
         user = get_current_user()
-        if user.laboratory:
+        if user.active_laboratory:
             solute_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=False, quantity_stock__gt=0,
-                reagent__standard=False, reagent__site=user.laboratory.site)
+                reagent__standard=False, reagent__site=user.active_laboratory.site)
         else:
             solute_qs = InventoryReagent.objects.none()
         self.fields['solute_reagent'].queryset = solute_qs
@@ -34,10 +34,10 @@ class SolutionForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solute_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             solvent_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=True, quantity_stock__gt=0,
-                reagent__standard=False, reagent__site=user.laboratory.site)
+                reagent__standard=False, reagent__site=user.active_laboratory.site)
         else:
             solvent_qs = InventoryReagent.objects.none()
         self.fields['solvent_reagent'].queryset = solvent_qs
@@ -46,9 +46,9 @@ class SolutionForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solvent_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             self.fields['solution_base'].queryset = SolutionBase.objects.filter(
-                enable_solution=True, solute_reagent_base__site=user.laboratory.site)
+                enable_solution=True, solute_reagent_base__site=user.active_laboratory.site)
         else:
             self.fields['solution_base'].queryset = SolutionBase.objects.none()
 
@@ -143,24 +143,24 @@ class SolutionForm(ModelForm):
 
         try:
             if concentration_unit == '%':
-                quantity_reagent = round(base_calc * (concentration / purity), sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * (concentration / purity), sig_figs)
 
             elif concentration_unit == 'mg/L':
-                quantity_reagent = round(base_calc * (concentration * purity / 10000), sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * (concentration * purity / 10000), sig_figs)
 
             elif concentration_unit == 'M':
                 if not reagent.molecular_weight:
                     self.add_error('solute_reagent', 'El reactivo de la solución no tiene peso molecular registrado')
                     return cleaned_data
                 factor = (concentration * reagent.molecular_weight) / (10 * purity)
-                quantity_reagent = round(base_calc * factor, sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
 
             elif concentration_unit == 'N':
                 if not reagent.gram_equivalent:
                     self.add_error('solute_reagent', 'El reactivo seleccionado no tiene equivalente gramo registrado')
                     return cleaned_data
                 factor = (concentration * reagent.gram_equivalent) / (10 * purity)
-                quantity_reagent = round(base_calc * factor, sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
 
         except Exception as e:
             self.add_error(None, f'Error al calcular la cantidad de reactivo: {str(e)}')
@@ -213,11 +213,11 @@ class SolutionForm(ModelForm):
             elif instance.solution_base.concentration_unit_base == 'M':
                 factor = (instance.solution_base.concentration_base * solute_reagent.reagent.molecular_weight) / (
                             10 * purity)
-                instance.quantity_reagent = round(base_calc * factor, sig_figs)
+                instance.quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
             elif instance.solution_base.concentration_unit_base == 'N':
                 factor = (instance.solution_base.concentration_base * solute_reagent.reagent.gram_equivalent) / (
                             10 * purity)
-                instance.quantity_reagent = round(base_calc * factor, sig_figs)
+                instance.quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
 
         instance.quantity_solvent = float(instance.quantity_solution - instance.quantity_reagent)
 
@@ -235,10 +235,10 @@ class SolutionUpdateForm(ModelForm):
 
         user = get_current_user()
 
-        if user.laboratory:
+        if user.active_laboratory:
             solute_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=False, quantity_stock__gt=0,
-                reagent__standard=False, reagent__site=user.laboratory.site)
+                reagent__standard=False, reagent__site=user.active_laboratory.site)
         else:
             solute_qs = InventoryReagent.objects.none()
         if self.instance and self.instance.pk and self.instance.solute_reagent_id:
@@ -249,10 +249,10 @@ class SolutionUpdateForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solute_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             solvent_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=True, quantity_stock__gt=0,
-                reagent__standard=False, reagent__site=user.laboratory.site)
+                reagent__standard=False, reagent__site=user.active_laboratory.site)
         else:
             solvent_qs = InventoryReagent.objects.none()
         if self.instance and self.instance.pk and self.instance.solvent_reagent_id:
@@ -264,8 +264,8 @@ class SolutionUpdateForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solvent_qs
         }
 
-        if user.laboratory:
-            solution_base_qs = SolutionBase.objects.filter(enable_solution=True, solute_reagent_base__site=user.laboratory.site)
+        if user.active_laboratory:
+            solution_base_qs = SolutionBase.objects.filter(enable_solution=True, solute_reagent_base__site=user.active_laboratory.site)
         else:
             solution_base_qs = SolutionBase.objects.none()
         if self.instance and self.instance.pk and self.instance.solution_base_id:
@@ -351,21 +351,21 @@ class SolutionUpdateForm(ModelForm):
 
         try:
             if concentration_unit == '%':
-                quantity_reagent = round(base_calc * (concentration / purity), sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * (concentration / purity), sig_figs)
             elif concentration_unit == 'mg/L':
-                quantity_reagent = round(base_calc * (concentration * purity / 10000), sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * (concentration * purity / 10000), sig_figs)
             elif concentration_unit == 'M':
                 if not reagent.molecular_weight:
                     self.add_error('solute_reagent', 'El reactivo de la solución no tiene peso molecular registrado')
                     return cleaned_data
                 factor = (concentration * reagent.molecular_weight) / (10 * purity)
-                quantity_reagent = round(base_calc * factor, sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
             elif concentration_unit == 'N':
                 if not reagent.gram_equivalent:
                     self.add_error('solute_reagent', 'El reactivo seleccionado no tiene equivalente gramo registrado')
                     return cleaned_data
                 factor = (concentration * reagent.gram_equivalent) / (10 * purity)
-                quantity_reagent = round(base_calc * factor, sig_figs)
+                quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
         except Exception as e:
             self.add_error(None, f'Error al calcular la cantidad de reactivo: {str(e)}')
             return cleaned_data
@@ -407,10 +407,10 @@ class SolutionUpdateForm(ModelForm):
                     base_calc * (instance.solution_base.concentration_base * purity / 10000), sig_figs)
             elif instance.solution_base.concentration_unit_base == 'M':
                 factor = (instance.solution_base.concentration_base * solute_reagent.reagent.molecular_weight) / (10 * purity)
-                instance.quantity_reagent = round(base_calc * factor, sig_figs)
+                instance.quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
             elif instance.solution_base.concentration_unit_base == 'N':
                 factor = (instance.solution_base.concentration_base * solute_reagent.reagent.gram_equivalent) / (10 * purity)
-                instance.quantity_reagent = round(base_calc * factor, sig_figs)
+                instance.quantity_reagent = round_sig_figs(base_calc * factor, sig_figs)
 
         instance.quantity_solvent = float(instance.quantity_solution - instance.quantity_reagent)
 
@@ -427,11 +427,11 @@ class SolutionStandardForm(ModelForm):
         """Inicializa el formulario filtrando los estándares y solventes del inventario, y asignando clases CSS."""
         super().__init__(*args, **kwargs)
         user = get_current_user()
-        if user.laboratory:
+        if user.active_laboratory:
             solute_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(),
                 reagent__solvent=False, quantity_stock__gt=0, reagent__standard=True,
-                reagent__site=user.laboratory.site).exclude(reagent__ready_to_use=True)
+                reagent__site=user.active_laboratory.site).exclude(reagent__ready_to_use=True)
         else:
             solute_qs = InventoryReagent.objects.none()
         self.fields['solute_std'].queryset = solute_qs
@@ -440,10 +440,10 @@ class SolutionStandardForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solute_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             solvent_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=True, quantity_stock__gt=0,
-                reagent__site=user.laboratory.site)
+                reagent__site=user.active_laboratory.site)
         else:
             solvent_qs = InventoryReagent.objects.none()
         self.fields['solvent_reagent'].queryset = solvent_qs
@@ -451,9 +451,9 @@ class SolutionStandardForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solvent_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             self.fields['solution_std_base'].queryset = SolutionStdBase.objects.filter(
-                enable_solution_std=True, solute_std_base__ready_to_use=False, solute_std_base__site=user.laboratory.site)
+                enable_solution_std=True, solute_std_base__ready_to_use=False, solute_std_base__site=user.active_laboratory.site)
         else:
             self.fields['solution_std_base'].queryset = SolutionStdBase.objects.none()
 
@@ -578,11 +578,11 @@ class SolutionStdUpdateForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         user = get_current_user()
-        if user.laboratory:
+        if user.active_laboratory:
             solute_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(),
                 reagent__solvent=False, quantity_stock__gt=0, reagent__standard=True,
-                reagent__site=user.laboratory.site).exclude(reagent__ready_to_use=True)
+                reagent__site=user.active_laboratory.site).exclude(reagent__ready_to_use=True)
         else:
             solute_qs = InventoryReagent.objects.none()
         if self.instance and self.instance.pk and self.instance.solution_std_base_id:
@@ -596,10 +596,10 @@ class SolutionStdUpdateForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solute_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             solvent_qs = InventoryReagent.objects.select_related('reagent').filter(
                 date_expire__gte=timezone.now(), reagent__solvent=True, quantity_stock__gt=0,
-                reagent__site=user.laboratory.site)
+                reagent__site=user.active_laboratory.site)
         else:
             solvent_qs = InventoryReagent.objects.none()
         if self.instance and self.instance.pk and self.instance.solvent_reagent_id:
@@ -609,9 +609,9 @@ class SolutionStdUpdateForm(ModelForm):
             str(obj.id): str(obj.reagent.id) for obj in solvent_qs
         }
 
-        if user.laboratory:
+        if user.active_laboratory:
             solution_std_base_qs = SolutionStdBase.objects.filter(
-                enable_solution_std=True, solute_std_base__ready_to_use=False, solute_std_base__site=user.laboratory.site)
+                enable_solution_std=True, solute_std_base__ready_to_use=False, solute_std_base__site=user.active_laboratory.site)
         else:
             solution_std_base_qs = SolutionStdBase.objects.none()
         if self.instance and self.instance.pk and self.instance.solution_std_base_id:
@@ -904,10 +904,10 @@ class StandardizationSolutionForm(ModelForm):
 
         user = get_current_user()
 
-        if user.laboratory:
+        if user.active_laboratory:
             if self.std.solution_std_base:
                 self.fields['standard_solution'].queryset = SolutionStd.objects.filter(
-                    solution_std_base=self.std.solution_std_base, quantity_available_std__gt=0, laboratory=user.laboratory)
+                    solution_std_base=self.std.solution_std_base, quantity_available_std__gt=0, laboratory=user.active_laboratory)
                 self.fields['quantity_standard'].label = 'mL de Solución a Estándarizar'
             else:
                 self.fields['standard_reagent'].queryset = InventoryReagent.objects.filter(
@@ -1089,11 +1089,11 @@ class SolutionBaseForm(ModelForm):
         super().__init__(*args, **kwargs)
 
         user = get_current_user()
-        if user.laboratory:
+        if user.active_laboratory:
             self.fields['solute_reagent_base'].queryset = Reagent.objects.filter(
-                enable_reagent=True, solvent=False, standard=False, site=user.laboratory.site)
+                enable_reagent=True, solvent=False, standard=False, site=user.active_laboratory.site)
             self.fields['solvent_reagent_base'].queryset = Reagent.objects.filter(
-                enable_reagent=True, solvent=True, standard=False, site=user.laboratory.site)
+                enable_reagent=True, solvent=True, standard=False, site=user.active_laboratory.site)
         else:
             self.fields['solute_reagent_base'].queryset = Reagent.objects.none()
             self.fields['solvent_reagent_base'].queryset = Reagent.objects.none()
@@ -1145,11 +1145,11 @@ class SolutionStdBaseForm(ModelForm):
         super().__init__(*args, **kwargs)
 
         user = get_current_user()
-        if user.laboratory:
+        if user.active_laboratory:
             self.fields['solute_std_base'].queryset = Reagent.objects.filter(
-                enable_reagent=True, solvent=False, standard=True, site=user.laboratory.site)
+                enable_reagent=True, solvent=False, standard=True, site=user.active_laboratory.site)
             self.fields['solvent_reagent_base'].queryset = Reagent.objects.filter(
-                enable_reagent=True, solvent=True, site=user.laboratory.site)
+                enable_reagent=True, solvent=True, site=user.active_laboratory.site)
         else:
             self.fields['solute_std_base'].queryset = Reagent.objects.none()
             self.fields['solvent_reagent_base'].queryset = Reagent.objects.none()
@@ -1210,8 +1210,8 @@ class TransactionSolutionForm(ModelForm):
             quantity_available_sln__gt=0,
             expire_date_solution__gte=timezone.now(),
         )
-        if user and user.laboratory:
-            solution_qs = solution_qs.filter(laboratory=user.laboratory)
+        if user and user.active_laboratory:
+            solution_qs = solution_qs.filter(laboratory=user.active_laboratory)
         self.fields['solution_inventory'].queryset = solution_qs.select_related('solution_base')
 
         for form in self.visible_fields():
@@ -1258,8 +1258,8 @@ class TransactionSolutionUpdateForm(ModelForm):
         solution_qs = Solution.objects.none()
         if self.instance and self.instance.pk:
             solution_qs = Solution.objects.filter(solution_base=self.instance.solution_inventory.solution_base)
-            if user and user.laboratory:
-                solution_qs = solution_qs.filter(laboratory=user.laboratory)
+            if user and user.active_laboratory:
+                solution_qs = solution_qs.filter(laboratory=user.active_laboratory)
             solution_qs = solution_qs | Solution.objects.filter(pk=self.instance.solution_inventory_id)
         self.fields['solution_inventory'].queryset = solution_qs.select_related('solution_base')
 

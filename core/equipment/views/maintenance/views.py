@@ -9,14 +9,13 @@ from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DetailView
 from xhtml2pdf import pisa
 
 from core.company.models import Company
 from core.equipment.forms import MaintenanceForm
 from core.equipment.models import Maintenance
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from luka import settings
 
 
@@ -27,7 +26,6 @@ class MaintenanceListView(LoginRequiredMixin, ValidatePermissionRequiredMixin, L
     template_name = 'maintenance/list_maintenance.html'
     permission_required = 'equipment.view_maintenance'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -89,7 +87,6 @@ class MaintenanceExpireListView(LoginRequiredMixin, ValidatePermissionRequiredMi
     template_name = 'maintenance/list_maintenance.html'
     permission_required = 'equipment.view_maintenance'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP aplicando la exención de CSRF."""
         return super().dispatch(request, *args, **kwargs)
@@ -149,7 +146,6 @@ class MaintenanceCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     template_name = 'maintenance/create_maintenance.html'
     permission_required = 'equipment.add_maintenance'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP inicializando el objeto como nulo."""
         self.object = None
@@ -198,7 +194,7 @@ class MaintenanceCreateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class MaintenanceUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class MaintenanceUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista de edición de mantenimientos."""
 
     model = Maintenance
@@ -206,7 +202,6 @@ class MaintenanceUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
     template_name = 'maintenance/update_maintenance.html'
     permission_required = 'equipment.change_maintenance'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Dispacha la solicitud HTTP obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -256,7 +251,7 @@ class MaintenanceUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin,
         return context
 
 
-class MaintenanceDetailView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DetailView):
+class MaintenanceDetailView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DetailView):
     """Vista de detalle de mantenimiento."""
 
     model = Maintenance
@@ -303,7 +298,10 @@ class MaintenancePDFView(LoginRequiredMixin, ValidatePermissionRequiredMixin, Vi
         """Genera y retorna el reporte PDF de un mantenimiento específico."""
         try:
             template = get_template('maintenance/pdf_maintenance.html')
-            maintenance = Maintenance.objects.get(pk=self.kwargs['pk'])
+            maintenance = Maintenance.objects.get(
+                pk=self.kwargs['pk'],
+                equipment_instrumental__laboratory=request.user.active_laboratory,
+            )
             company = Company.objects.first()
 
             context = {

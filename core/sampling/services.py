@@ -20,6 +20,7 @@ from core.sampling.models import (
     next_sample_number,
 )
 from core.user.models import User
+from core.utils import excel_safe
 
 DAILY_PERIODICITY = {'Diaria', 'Diario'}
 
@@ -243,12 +244,12 @@ def process_massive_analysis_excel(excel_file, user):
     los límites de la SpecificationProduct del producto para ese método.
     Retorna un resumen con creados y errores.
     """
-    if not user.laboratory:
+    if not user.active_laboratory:
         raise ValueError('El usuario no tiene un laboratorio asignado.')
 
     sample_headers, raw_rows = _read_excel_rows(excel_file)
     sample_map, method_map, metal_map, analyst_map = _build_lookup_maps(
-        sample_headers, raw_rows, user.laboratory.site, user.laboratory
+        sample_headers, raw_rows, user.active_laboratory.site, user.active_laboratory
     )
 
     objects = []
@@ -593,9 +594,9 @@ def build_massive_analysis_template(user):
     """
     workbook = Workbook()
 
-    if user.laboratory:
+    if user.active_laboratory:
         methods = AnalyticalMethod.objects.filter(
-            laboratory=user.laboratory, enable_analytical_method=True,
+            laboratory=user.active_laboratory, enable_analytical_method=True,
             heavymetal__isnull=False,
         ).distinct().order_by('description_analytical_method')
     else:
@@ -638,7 +639,7 @@ def build_massive_analysis_template(user):
 
     # Una fila por cada metal disponible
     for offset, metal in enumerate(metal_headers):
-        sheet.cell(row=2 + offset, column=1, value=metal)
+        sheet.cell(row=2 + offset, column=1, value=excel_safe(metal))
     sheet.freeze_panes = 'E2'
 
     # Hoja de instrucciones

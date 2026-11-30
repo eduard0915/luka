@@ -10,10 +10,9 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, ListView, UpdateView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.reagent.forms import TransactionReagentForm, TransactionReagentUpdateForm
 from core.reagent.models import TransactionReagent, InventoryReagent
 
@@ -28,7 +27,6 @@ class TransactionReagentCreateView(LoginRequiredMixin, ValidatePermissionRequire
     permission_required = 'reagent.add_transactionreagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición inicializando el objeto como None."""
         self.object = None
@@ -57,7 +55,7 @@ class TransactionReagentCreateView(LoginRequiredMixin, ValidatePermissionRequire
     def get_form_kwargs(self):
         """Inyecta el objeto InventoryReagent en los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        invent = InventoryReagent.objects.get(pk=self.kwargs.get('pk'))
+        invent = InventoryReagent.objects.get(pk=self.kwargs.get('pk'), reagent__site=self.request.user.active_laboratory.site)
         kwargs.update({'invent': invent})
         return kwargs
 
@@ -80,7 +78,6 @@ class TransactionReagentListView(LoginRequiredMixin, ValidatePermissionRequiredM
     template_name = 'transaction_reagent/list_transaction_reagent.html'
     permission_required = 'reagent.view_transactionreagent'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición."""
         return super().dispatch(request, *args, **kwargs)
@@ -122,7 +119,7 @@ class TransactionReagentListView(LoginRequiredMixin, ValidatePermissionRequiredM
         return context
 
 
-class TransactionReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequiredMixin, UpdateView):
+class TransactionReagentUpdateView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, UpdateView):
     """Vista para editar una transacción de reactivo."""
 
     model = TransactionReagent
@@ -132,7 +129,6 @@ class TransactionReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequire
     permission_required = 'reagent.change_transactionreagent'
     url_redirect = success_url
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Despacha la petición obteniendo el objeto a editar."""
         self.object = self.get_object()
@@ -170,7 +166,7 @@ class TransactionReagentUpdateView(LoginRequiredMixin, ValidatePermissionRequire
         return context
 
 
-class TransactionReagentDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class TransactionReagentDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar una transacción de reactivo."""
 
     model = TransactionReagent

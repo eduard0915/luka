@@ -12,8 +12,34 @@
     <!-- Navbar Right Menu-->
     <ul class="app-nav">
 
-        <li class="app-nav__lab">
-            <span class="text-white" title="{{ request.user.laboratory.process }}">{{ request.user.laboratory.process }}</span>
+        <li class="app-nav__lab{% if is_administrator and available_laboratories %} app-nav__lab--selector{% endif %}">
+            {% if is_administrator and available_laboratories %}
+                <form method="post" action="{% url 'user:select_laboratory' %}" class="header-laboratory-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <label for="header-laboratory" class="visually-hidden">Planta / Laboratorio</label>
+                    <select id="header-laboratory" name="laboratory"
+                            class="form-select form-select-sm header-laboratory-select"
+                            onchange="this.form.submit()" title="{{ active_laboratory }}">
+                        {% if not active_laboratory %}
+                            <option value="" selected disabled>Seleccione planta</option>
+                        {% endif %}
+                        {% for laboratory in available_laboratories %}
+                            <option value="{{ laboratory.id }}"
+                                    {% if active_laboratory.id == laboratory.id %}selected{% endif %}>
+                                {{ laboratory.site.site_name }}{% if laboratory.process %} - {{ laboratory.process.process_name }}{% elif laboratory.laboratory_name %} - {{ laboratory.laboratory_name }}{% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <noscript>
+                        <button type="submit" class="btn btn-sm btn-light mt-1">Cambiar</button>
+                    </noscript>
+                </form>
+            {% else %}
+                <span class="text-white" title="{{ active_laboratory|default:request.user.laboratory }}">
+                    {{ active_laboratory.process|default:request.user.laboratory.process }}
+                </span>
+            {% endif %}
         </li>
 
         <!--Notification Menu-->

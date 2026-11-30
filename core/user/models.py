@@ -3,15 +3,16 @@
 import os
 import uuid
 
+from crum import get_current_request
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.text import slugify
 from django.utils.timezone import localtime
 
-from core.validators import validator_file_image_user
+from core.validators import validator_document_file, validator_file_image_user
 from core.laboratory.models import Laboratory
-from luka.settings import MEDIA_URL, STATIC_URL
+from luka.settings import STATIC_URL
 
 
 def validator_file_image(value):
@@ -52,19 +53,49 @@ class User(AbstractUser):
     def get_image(self):
         """Retorna la URL de la foto del usuario o una imagen por defecto si no tiene."""
         if self.photo:
-            return '{}{}'.format(MEDIA_URL, self.photo)
+            return self.photo.url
         return '{}{}'.format(STATIC_URL, 'img/default-avatar.png')
 
+    @property
+    def active_laboratory(self):
+        """Retorna el laboratorio activo de la sesión o, por defecto, el asignado al usuario.
+
+        El middleware ``ActiveLaboratoryMiddleware`` establece el laboratorio activo
+        en el request. Para los Administradores puede ser uno seleccionado en el
+        header; para el resto de usuarios siempre es el laboratorio asignado.
+        """
+        request = get_current_request()
+        if request is not None:
+            request_user = getattr(request, 'user', None)
+            if getattr(request_user, 'pk', None) == self.pk:
+                active_laboratory = getattr(request, 'active_laboratory', None)
+                if active_laboratory is not None:
+                    return active_laboratory
+        return self.laboratory
+
     def save(self, *args, **kwargs):
-        """Guarda el usuario generando un slug único y registrando el cambio de contraseña en el historial."""
+        """Guarda el usuario generando un slug y manteniendo el historial de contraseñas."""
         if not self.slug:
             self.slug = slugify(str(uuid.uuid4()))
         if self.username is not int:
             self.username = self.username.lower()
-        if self.id:
-            if self._password_has_been_changed():
-                PasswordHistoryUser.remember_password(self)
+
+        is_new = self._state.adding
+        password_changed = bool(self.id and self._password_has_been_changed())
+        previous_password = self.original_password if password_changed else None
+
         super().save(*args, **kwargs)
+
+        if password_changed:
+            if previous_password:
+                PasswordHistoryUser.remember_password(self, password=previous_password)
+            PasswordHistoryUser.remember_password(self, password=self.password)
+            self.original_password = self.password
+        elif is_new:
+            PasswordHistoryUser.remember_password(self, password=self.password)
+        elif not PasswordHistoryUser.objects.filter(username=self).exists():
+            # Usuarios creados antes de existir el historial: registra la fecha base.
+            PasswordHistoryUser.remember_password(self, password=self.password)
 
     def _password_has_been_changed(self):
         """Verifica si la contraseña del usuario ha sido modificada."""
@@ -79,10 +110,14 @@ class PasswordHistoryUser(models.Model):
     pass_date = models.DateTimeField()
 
     @classmethod
-    def remember_password(cls, user):
-        """Registra la contraseña actual del usuario en el historial."""
+    def remember_password(cls, user, password=None, pass_date=None):
+        """Registra una contraseña (por defecto la actual) en el historial del usuario."""
         if user:
-            cls(username=user, old_pass=user.password, pass_date=localtime()).save()
+            cls(
+                username=user,
+                old_pass=password or user.password,
+                pass_date=pass_date or localtime(),
+            ).save()
 
 
 # Competencias
@@ -92,7 +127,7 @@ class Competence(models.Model):
     description_competence = models.CharField(max_length=200, verbose_name='Descripción')
     institution = models.CharField(max_length=200, verbose_name='Institución')
     date_competence = models.DateField(verbose_name='Fecha Certificación')
-    support_competence = models.FileField(upload_to='competence/%Y%m%d', verbose_name='Soporte')
+    support_competence = models.FileField(upload_to='competence/%Y%m%d', verbose_name='Soporte', validators=[validator_document_file])
     user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name='')
 
     def __str__(self):
@@ -115,7 +150,7 @@ class Training(models.Model):
     date_training_expire = models.DateField(verbose_name='Fecha de Vencimiento')
     date_training_alert = models.DateField(verbose_name='Alerta Vence Capacitación')
     training_status = models.CharField(max_length=30, verbose_name='Estado', default='Vigente')
-    support_training = models.FileField(upload_to='support_training/%Y%m%d', verbose_name='Soporte')
+    support_training = models.FileField(upload_to='support_training/%Y%m%d', verbose_name='Soporte', validators=[validator_document_file])
     user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name='')
 
     def __str__(self):

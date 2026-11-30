@@ -16,7 +16,8 @@ def update_previous_calibrations(sender, instance, created, **kwargs):
     # que todavía no estén marcadas como completadas.
     previous_calibrations = Calibration.objects.filter(
         equipment_instrumental=instance.equipment_instrumental,
-        calibration_next_completed=False
+        calibration_next_completed=False,
+        date_calibration__lt=instance.date_calibration,
     ).exclude(pk=instance.pk)
     
     # Marcamos las anteriores como completadas
@@ -33,7 +34,8 @@ def update_previous_maintenances(sender, instance, created, **kwargs):
     # que todavía no estén marcados como completados.
     previous_maintenances = Maintenance.objects.filter(
         equipment_instrumental=instance.equipment_instrumental,
-        maintenance_next_completed=False
+        maintenance_next_completed=False,
+        date_maintenance__lt=instance.date_maintenance,
     ).exclude(pk=instance.pk)
 
     # Marcamos los anteriores como completados

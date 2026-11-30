@@ -6,10 +6,9 @@ from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import DetailView, CreateView, DeleteView
 
-from core.mixins import ValidatePermissionRequiredMixin
+from core.mixins import ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin
 from core.solution.forms import StandardizationSolutionForm
 from core.solution.models import StandardizationSolution, Standardization, Solution, SolutionStd
 
@@ -20,9 +19,8 @@ class StandardizationSolutionCreateView(LoginRequiredMixin, ValidatePermissionRe
     model = StandardizationSolution
     form_class = StandardizationSolutionForm
     template_name = 'standardization_sln/create_standardization_sln.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.add_standardizationsolution'
 
-    @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
         """Maneja la petición de registro de estandarización."""
         return super().dispatch(request, *args, **kwargs)
@@ -51,7 +49,7 @@ class StandardizationSolutionCreateView(LoginRequiredMixin, ValidatePermissionRe
     def get_form_kwargs(self):
         """Agrega los objetos de estandarización y solución a los kwargs del formulario."""
         kwargs = super().get_form_kwargs()
-        sln = SolutionStd.objects.get(pk=self.kwargs.get('pk'))
+        sln = SolutionStd.objects.get(pk=self.kwargs.get('pk'), laboratory=self.request.user.active_laboratory)
         std = Standardization.objects.get(solution_stb_base_to_standardize_id=sln.solution_std_base.id)
         kwargs.update({'std': std, 'sln': sln})
         return kwargs
@@ -61,18 +59,18 @@ class StandardizationSolutionCreateView(LoginRequiredMixin, ValidatePermissionRe
         context = super().get_context_data(**kwargs)
         context['action'] = 'add'
         context['entity'] = 'Registro de Estandarización'
-        sln = SolutionStd.objects.get(pk=self.kwargs.get('pk'))
+        sln = SolutionStd.objects.get(pk=self.kwargs.get('pk'), laboratory=self.request.user.active_laboratory)
         std = Standardization.objects.get(solution_stb_base_to_standardize_id=sln.solution_std_base.id)
         context['uses_solution_base'] = bool(std.solution_std_base_id)
         return context
 
 
 # Eliminación de Estandarización
-class StandardizationSolutionDeleteView(LoginRequiredMixin, ValidatePermissionRequiredMixin, DeleteView):
+class StandardizationSolutionDeleteView(LoginRequiredMixin, ActiveLaboratoryQuerysetMixin, ValidatePermissionRequiredMixin, DeleteView):
     """Vista para eliminar un registro de estandarización de solución."""
     model = StandardizationSolution
     template_name = 'standardization_sln/delete_standardization_sln.html'
-    permission_required = 'reagent.add_reagent'
+    permission_required = 'solution.delete_standardizationsolution'
 
     def dispatch(self, request, *args, **kwargs):
         """Obtiene el registro de estandarización a eliminar y maneja la petición."""

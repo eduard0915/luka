@@ -149,6 +149,8 @@
                 <td class="logo-cell">
                     {% if company_logo_path %}
                         <img src="{{ company_logo_path }}" alt="Logo">
+                    {% elif company_logo_url %}
+                        <img src="{{ company_logo_url }}" alt="Logo">
                     {% endif %}
                 </td>
                 <td class="company-info">
