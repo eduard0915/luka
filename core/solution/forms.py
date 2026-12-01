@@ -1022,13 +1022,13 @@ class StandardizationSolutionForm(ModelForm):
                     if not pm_sln or not pe_sln:
                         raise ValidationError('Se requiere peso molecular y equivalente gramo del soluto de la solución')
                     mmol_analyte = meq_analyte * (pe_sln / pm_sln)
-                instance.concentration_sln = round((mmol_analyte / vol), 3)
+                instance.concentration_sln = round((mmol_analyte / vol), 4)
             elif target == 'N':
                 if meq_analyte is None:
                     if not pm_sln or not pe_sln:
                         raise ValidationError('Se requiere peso molecular y equivalente gramo del soluto de la solución')
                     meq_analyte = mmol_analyte * (pm_sln / pe_sln)
-                instance.concentration_sln = round((meq_analyte / vol), 3)
+                instance.concentration_sln = round((meq_analyte / vol), 4)
             elif target in ('%', 'g/L', 'mg/L', 'mg/mL'):
                 if mmol_analyte is not None:
                     if not pm_sln:

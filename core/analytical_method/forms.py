@@ -22,6 +22,7 @@ TYPE_METHOD = [
     ('Gravimetrico', 'Gravimétrico'),
     ('Espectrofotometrico', 'Espectrofotométrico'),
     ('Espectroscopico', 'Espectroscópico'),
+    ('Cromatografia de Gases', 'Cromatografía de Gases'),
     ('Lectura Directa', 'Lectura Directa')
 ]
 
@@ -29,6 +30,7 @@ UNIT_CALCULATE = [
     ('', '----'),
     ('%p/p', '%p/p'),
     ('%p/v', '%p/v'),
+    ('%v/v', '%v/v'),
     ('g/mL', 'g/mL'),
     ('mg/L', 'mg/L'),
     ('ppm', 'ppm'),
