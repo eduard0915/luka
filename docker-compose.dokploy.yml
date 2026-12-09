@@ -29,8 +29,11 @@ services:
     build:
       context: .
     restart: unless-stopped
+    # Los estáticos NO van en un volumen: son un artefacto inmutable de la imagen y
+    # WhiteNoise los sirve desde /app/staticfiles, que el Dockerfile deja propiedad de
+    # appuser. Un volumen compartido aquí solo genera permisos root entre despliegues
+    # (PermissionError de collectstatic) y mezcla versiones de estáticos con el código.
     volumes:
-      - static_volume:/app/staticfiles
       - media_volume:/app/media
     environment:
       - SECRET_KEY=${SECRET_KEY}
@@ -95,5 +98,4 @@ services:
 
 volumes:
   postgres_data:
-  static_volume:
   media_volume:
