@@ -426,7 +426,7 @@ basta añadir un `{% if entity == '...' %}`.
 - Se ejecuta en `DOMContentLoaded` (el cuerpo está envuelto por `#data`).
 - Inicializa `$('#data').DataTable(...)` con:
   - `responsive: true`, `destroy: true`, `order: [[0, 'desc']]`, `deferRender: true`.
-  - Idioma español desde CDN de DataTables.
+  - Idioma español desde `static/lib/datatables/i18n/es.json` (expuesto como `window.DT_LANGUAGE_URL` en `base.html`).
   - **AJAX**: POST a `window.location.pathname` con `action: 'searchdata'`; el JSON
     de respuesta es directamente el `dataSrc`.
   - `columns` mapeadas 1:1 con los campos devueltos por la vista.
@@ -443,8 +443,9 @@ basta añadir un `{% if entity == '...' %}`.
 
 - Proyecto: `static/css/` (`style-card-start.css`, `my_styles.css`, `timepicker.css`).
 - Tema base: `static/lib/vali-admin/css/main.css` (tema Vali Admin).
-- Iconos: Font Awesome (`static/lib/fontawesome-free-7.1.0/`) y Bootstrap Icons (CDN).
-- DataTables: `static/lib/datatables/`.
+- Iconos: Font Awesome (`static/lib/fontawesome-free-7.1.0/`) y Bootstrap Icons (`static/lib/bootstrap-icons/1.13.1/`).
+- DataTables: CSS 1.13.4 (`static/lib/datatables/1.13.4/`) y traducción (`static/lib/datatables/i18n/es.json`).
+- Librerías de frontend vendorizadas (sin CDN): Vanilla Datepicker, Axios, SweetAlert2, Select2, Chart.js, core-js y MathJax en `static/lib/`.
 - CSS embebido para modales de detalle (p. ej. clases `.info-label`, `.info-value`,
   `.section-title` dentro de `detail_reagent.html`).
 - `body.html` carga `css/style-card-start.css` en `{% block head %}`.

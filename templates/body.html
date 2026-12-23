@@ -80,8 +80,8 @@
     <script src="{% static 'js/functions.js' %}"></script>
     <script src="{% static 'js/datetime.js' %}"></script>
     <!-- Select2 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/i18n/es.js"></script>
+    <script src="{% static 'lib/select2/4.1.0-rc.0/js/select2.min.js' %}"></script>
+    <script src="{% static 'lib/select2/4.1.0-rc.0/js/i18n/es.js' %}"></script>
     <script type="application/javascript">
         // Envía el token CSRF en todas las peticiones AJAX de jQuery y axios.
         $.ajaxSetup({

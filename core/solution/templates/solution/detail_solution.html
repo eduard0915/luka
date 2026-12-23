@@ -351,7 +351,7 @@
 {% block scripts_detail %}
     <!-- Data table plugin-->
     <script src="{% static 'lib/vali-admin/js/plugins/jquery.dataTables.min.js' %}"></script>
-    <link rel="stylesheet" href="https://cdn.datatables.net/v/bs5/dt-1.13.4/datatables.min.css">
+    <link rel="stylesheet" href="{% static 'lib/datatables/1.13.4/datatables.min.css' %}">
 
     <script>
 
@@ -369,7 +369,7 @@
                         info: false,
                         order: [[0, 'desc']],
                         language: {
-                            url: "//cdn.datatables.net/plug-ins/1.10.21/i18n/Spanish.json"
+                            url: window.DT_LANGUAGE_URL
                         },
                         columnDefs: [
                             {
@@ -395,7 +395,7 @@
                         info: false,
                         order: [[0, 'desc']],
                         language: {
-                            url: "//cdn.datatables.net/plug-ins/1.10.21/i18n/Spanish.json"
+                            url: window.DT_LANGUAGE_URL
                         },
                         columnDefs: [
                             {

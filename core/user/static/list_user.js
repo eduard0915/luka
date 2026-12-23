@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
             destroy: true,
             deferRender: true,
             language: {
-                url: "//cdn.datatables.net/plug-ins/1.10.21/i18n/Spanish.json"
+                url: window.DT_LANGUAGE_URL
             },
             ajax: {
                 url: window.location.pathname,

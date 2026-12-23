@@ -10,7 +10,7 @@
              src="{{ request.user.photo.url }}" alt="user-lims">
         {% else %}
             <img class="app-sidebar__user-avatar"
-                 src="https://d1ocs6og0s31n5.cloudfront.net/mybatch/default-avatar.png" alt="lims">
+                 src="{% static 'lib/vali-admin/img/default-avatar.png' %}" alt="lims">
         {% endif %}
         <div>
             <p class="app-sidebar__user-name">{{ request.user.get_full_name }}</p>
@@ -296,7 +296,7 @@
 {#                    {% if request.user.photo %}#}
 {#                        <img src="{{ request.user.photo.url }}" class="avatar" alt="user"/>#}
 {#                    {% else %}#}
-{#                        <img src="https://d1ocs6og0s31n5.cloudfront.net/mybatch/default-avatar.png" class="avatar"#}
+{#                        <img src="{% static 'lib/vali-admin/img/default-avatar.png' %}" class="avatar"#}
 {#                             alt="lims"/>#}
 {#                    {% endif %}#}
 {#                    <span class="nav-link-text ms-2 ps-1">{{ request.user.get_full_name }}</span>#}
